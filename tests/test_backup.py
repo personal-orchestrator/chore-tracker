@@ -1,0 +1,37 @@
+import sqlite3
+from contextlib import closing
+from datetime import date, timedelta
+from pathlib import Path
+
+from app.backup import KEEP, backup
+from app.store import EntryStore
+
+
+def count_entries(path: Path) -> int:
+    with closing(sqlite3.connect(path)) as conn:
+        return conn.execute("SELECT COUNT(*) FROM entries").fetchone()[0]
+
+
+def test_a_backup_is_a_readable_copy_and_only_the_last_14_are_kept(tmp_path: Path):
+    db_path = tmp_path / "chores.db"
+    EntryStore(db_path)
+    backup_dir = tmp_path / "backup"
+    first_day = date(2026, 12, 1)
+
+    for day in range(KEEP + 2):
+        target = backup(db_path, backup_dir, first_day + timedelta(days=day))
+
+    assert count_entries(target) == 0
+    kept = sorted(path.name for path in backup_dir.iterdir())
+    assert len(kept) == KEEP
+    assert kept[0] == "chores-2026-12-03.db"
+
+
+def test_a_second_backup_on_the_same_day_replaces_the_first(tmp_path: Path):
+    db_path = tmp_path / "chores.db"
+    EntryStore(db_path)
+
+    backup(db_path, tmp_path / "backup", date(2026, 12, 7))
+    backup(db_path, tmp_path / "backup", date(2026, 12, 7))
+
+    assert [path.name for path in (tmp_path / "backup").iterdir()] == ["chores-2026-12-07.db"]

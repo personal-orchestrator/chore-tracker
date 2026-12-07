@@ -1,8 +1,12 @@
 import base64
 import json
 import os
-from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+import sqlite3
+import time
+from contextlib import closing
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -11,14 +15,24 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from cryptography.x509.verification import Store
+from fastapi import Request
 from fastapi.testclient import TestClient
+from langchain_core.prompt_values import PromptValue
+from langchain_core.runnables import RunnableLambda
 
 # Before the app imports: settings read the environment when first imported
 os.environ.setdefault("ALEXA_SKILL_ID", "amzn1.ask.skill.test")
+os.environ.setdefault("GROQ_API_KEY", "not-used-the-llm-is-faked")
 
 from app import alexa_verification
+from app.alexa_models import AlexaRequest
+from app.catalogue import load_catalogue
 from app.config import settings
-from app.main import app
+from app.conversation import ChoreTracker
+from app.extraction import Extractor
+from app.kids import Kid, Kids
+from app.main import app, get_tracker, verified_alexa_request
+from app.store import EntryStore
 
 CERT_CHAIN_URL = "https://s3.amazonaws.com/echo.api/echo-api-cert.pem"
 
@@ -127,6 +141,84 @@ def trusted_amazon(amazon: AmazonSigner, monkeypatch: pytest.MonkeyPatch) -> Ama
     return trust(amazon, monkeypatch)
 
 
+# Invented names, as in the plan; Zosia is the oldest, so she is "Girl A"
+KIDS = [
+    Kid(name="Kasia", born=date(2018, 3, 1), aliases=["Kasha"]),
+    Kid(name="Zosia", born=date(2014, 5, 2), aliases=["Zosienka", "Sosia"]),
+    Kid(name="Ania", born=date(2016, 9, 3), aliases=["Anya"]),
+]
+
+
+@dataclass
+class FakeLLM:
+    """Stands in for Groq behind the real prompt and parser: replies in order, and records every prompt."""
+
+    replies: list[str | Exception] = field(default_factory=list)
+    prompts: list[str] = field(default_factory=list)
+    delay_seconds: float = 0
+
+    def reply(self, *entries: dict[str, Any]) -> None:
+        self.replies.append(json.dumps({"entries": list(entries)}))
+
+    def __call__(self, prompt: PromptValue) -> str:
+        self.prompts.append(prompt.to_string())
+        time.sleep(self.delay_seconds)
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+
+def chore(kids: list[str], chore: str, detail: str = "", level: int | None = None) -> dict[str, Any]:
+    return {"kids": kids, "chore": chore, "detail": detail, "level": level}
+
+
+@pytest.fixture
+def llm() -> FakeLLM:
+    return FakeLLM()
+
+
+@pytest.fixture
+def db_path(tmp_path: Path) -> Path:
+    return tmp_path / "chores.db"
+
+
+@pytest.fixture(autouse=True)
+def tracker(llm: FakeLLM, db_path: Path):
+    catalogue = load_catalogue(Path("config/catalogue.yaml"))
+    kids = Kids(KIDS)
+    tracker = ChoreTracker(
+        catalogue, kids, Extractor(RunnableLambda(llm), catalogue, kids.placeholders), EntryStore(db_path)
+    )
+    app.dependency_overrides[get_tracker] = lambda: tracker
+    yield tracker
+    app.dependency_overrides.clear()
+
+
+def stored(db_path: Path) -> list[dict[str, Any]]:
+    with closing(sqlite3.connect(db_path)) as conn:
+        conn.row_factory = sqlite3.Row
+        return [dict(row) for row in conn.execute("SELECT * FROM entries ORDER BY id")]
+
+
 @pytest.fixture
 def client() -> TestClient:
     return TestClient(app)
+
+
+async def unverified_alexa_request(request: Request) -> AlexaRequest:
+    return AlexaRequest.model_validate_json(await request.body())
+
+
+@pytest.fixture
+def say(client: TestClient):
+    """Talks to /alexa as a girl would, with request verification replaced (its own tests use the real one)."""
+    app.dependency_overrides[verified_alexa_request] = unverified_alexa_request
+
+    def say(report: str | None = None, intent: str | None = "ReportIntent", kid: str | None = None) -> dict[str, Any]:
+        slots = {name: value for name, value in (("report", report), ("kid", kid)) if value is not None}
+        response = client.post("/alexa", content=alexa_body(intent=intent, slots=slots))
+        assert response.status_code == 200
+        return response.json()["response"]
+
+    return say

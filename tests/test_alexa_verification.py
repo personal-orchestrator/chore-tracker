@@ -1,31 +1,40 @@
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app import alexa_verification
 from app.alexa_verification import AlexaVerificationError, canonical_cert_chain_url
-from tests.conftest import AmazonSigner, alexa_body, make_signer, trust
+from tests.conftest import AmazonSigner, FakeLLM, alexa_body, chore, make_signer, stored, trust
 
 
 def post(client: TestClient, body: bytes, headers: dict[str, str]):
     return client.post("/alexa", content=body, headers=headers)
 
 
-def test_a_correctly_signed_request_is_answered(client: TestClient, trusted_amazon: AmazonSigner):
+def test_a_correctly_signed_request_is_answered(
+    client: TestClient, trusted_amazon: AmazonSigner, llm: FakeLLM, db_path: Path
+):
+    llm.reply(chore(["Girl A"], "dishwasher_unload"))
     body = alexa_body(slots={"report": "zosia unloaded the dishwasher"})
 
     response = post(client, body, trusted_amazon.headers(body))
 
     assert response.status_code == 200
-    assert response.json()["response"]["outputSpeech"]["text"] == "I heard: zosia unloaded the dishwasher"
+    assert len(stored(db_path)) == 1
 
 
-def test_a_bad_signature_is_rejected(client: TestClient, trusted_amazon: AmazonSigner):
+def test_a_bad_signature_is_rejected_and_nothing_is_stored(
+    client: TestClient, trusted_amazon: AmazonSigner, llm: FakeLLM, db_path: Path
+):
+    llm.reply(chore(["Girl A"], "dishwasher_unload"))
     body = alexa_body(slots={"report": "zosia unloaded the dishwasher"})
     signed_for_another_body = trusted_amazon.headers(alexa_body(slots={"report": "something else"}))
 
     assert post(client, body, signed_for_another_body).status_code == 400
+    assert llm.prompts == []
+    assert stored(db_path) == []
 
 
 @pytest.mark.parametrize("age", [timedelta(seconds=151), timedelta(seconds=-151)])

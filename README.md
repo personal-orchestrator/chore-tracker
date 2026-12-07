@@ -10,6 +10,12 @@ The girls report the chores they did to an Alexa custom skill; this service reco
   Amazon's signature over the body with a certificate chain from `s3.amazonaws.com/echo.api/` that is valid
   for `echo-api.amazon.com` and chains to a root in `certifi`. Anything else gets 400.
 
+A report ("Zosia made scrambled eggs") goes through `app/conversation.py`, which knows nothing about Alexa
+(`app/alexa.py` is the adapter): the girls' names are swapped for "Girl A/B/C" (`app/kids.py`), one Groq call
+extracts the chores (`app/extraction.py`), code applies the level rules and the catalogue's points, and the
+entries go into SQLite (`app/store.py`, table `entries`). A missing name or a missing meal detail is asked for
+once; "that's wrong" marks the last report `undone`. Conversation state is in memory, per Alexa session.
+
 Amazon's `ask-sdk-webservice-support` verifier was the first choice; it does not import on current OpenSSL
 (its `oscrypto` dependency fails to detect the libcrypto version), so the checks are written with
 `cryptography` as the plan's fallback.
@@ -21,7 +27,20 @@ Environment variables (or `.env`, gitignored):
 | Variable | |
 |---|---|
 | `ALEXA_SKILL_ID` | required; requests for any other skill are rejected |
-| `LOG_LEVEL` | default `INFO` |
+| `GROQ_API_KEY` | required |
+| `GROQ_MODEL` | default `llama-3.3-70b-versatile` |
+| `KIDS_PATH` | default `/secrets/kids.yaml`, from the Secret |
+| `CATALOGUE_PATH` | default `config/catalogue.yaml` |
+| `DATA_DIR` | default `/data`; holds `chores.db` |
+| `LOG_LEVEL` | default `INFO`; `DEBUG` logs what Alexa heard (names included), for the Story 1 session |
+
+`kids.yaml` (gitignored; the girls' real names never go into git):
+
+```yaml
+- name: Zosia            # invented example
+  born: 2014-05-02       # "Girl A" is the oldest
+  aliases: [Zosienka, Sosia]   # nicknames, and the spellings Alexa produces; keep in step with KID_NAME
+```
 
 `config/catalogue.yaml` is the chore catalogue, edited here.
 
@@ -31,11 +50,17 @@ Environment variables (or `.env`, gitignored):
 values are invented placeholders: the girls' real names, nicknames and the spellings Alexa produces for them
 are typed into the console only, never committed.
 
+## Backup
+
+`python -m app.backup /data/chores.db /data/backup` writes `chores-<date>.db` with `VACUUM INTO` and keeps the
+last 14. Run it nightly at 03:00 (a CronJob on the same hostPath), before the house backup copies that folder.
+
 ## Development
 
 ```
 uv run pytest
 uv run ruff check
 uv run mypy
+GROQ_API_KEY=... uv run pytest -m eval   # 40 reports against real Groq; costs API calls
 ./build_image.sh
 ```

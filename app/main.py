@@ -1,19 +1,43 @@
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.concurrency import run_in_threadpool
+from langchain_groq import ChatGroq
 from pydantic import ValidationError
 
+from app.alexa import respond
 from app.alexa_models import AlexaRequest
 from app.alexa_verification import AlexaVerificationError, check_signature, check_skill_id, check_timestamp
+from app.catalogue import load_catalogue
 from app.config import settings
+from app.conversation import ChoreTracker
+from app.extraction import Extractor
+from app.kids import load_kids
+from app.store import EntryStore
 
 logging.basicConfig(level=settings.log_level.upper(), format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
-app = FastAPI()
+
+def build_tracker() -> ChoreTracker:
+    catalogue = load_catalogue(settings.catalogue_path)
+    kids = load_kids(settings.kids_path)
+    llm = ChatGroq(api_key=settings.groq_api_key, model_name=settings.groq_model, temperature=0, max_retries=0)
+    store = EntryStore(settings.data_dir / "chores.db")
+    return ChoreTracker(catalogue, kids, Extractor(llm, catalogue, kids.placeholders), store)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    app.state.tracker = build_tracker()  # at startup, so a missing kids.yaml or catalogue stops the pod at once
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 
 
 async def verified_alexa_request(request: Request) -> AlexaRequest:
@@ -36,20 +60,13 @@ async def verified_alexa_request(request: Request) -> AlexaRequest:
     return alexa_request
 
 
+def get_tracker(request: Request) -> ChoreTracker:
+    return request.app.state.tracker
+
+
 @app.post("/alexa")
-def alexa(alexa_request: Annotated[AlexaRequest, Depends(verified_alexa_request)]) -> dict[str, Any]:
-    # Story 1 spike: log what Alexa heard, and whether it recognised the speaker, then echo it back
-    heard = alexa_request.slot_value("report") or alexa_request.slot_value("kid")
-    person = alexa_request.context.system.person
-    logger.info(
-        f"Alexa {alexa_request.request.type} "
-        f"{alexa_request.request.intent.name if alexa_request.request.intent else ''}: "
-        f"heard {heard!r}, recognised person: {person is not None}"
-    )
-    return {
-        "version": "1.0",
-        "response": {
-            "outputSpeech": {"type": "PlainText", "text": f"I heard: {heard}" if heard else "I didn't hear a report."},
-            "shouldEndSession": False,
-        },
-    }
+async def alexa(
+    alexa_request: Annotated[AlexaRequest, Depends(verified_alexa_request)],
+    tracker: Annotated[ChoreTracker, Depends(get_tracker)],
+) -> dict[str, Any]:
+    return await respond(tracker, alexa_request)

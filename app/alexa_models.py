@@ -45,7 +45,7 @@ class Request(AlexaModel):
 
 class AlexaRequest(AlexaModel):
     context: Context
-    session: Session | None = None  # absent on AudioPlayer and other out-of-session requests
+    session: Session
     request: Request
 
     def slot_value(self, slot_name: str) -> str | None:
