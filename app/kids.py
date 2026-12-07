@@ -24,6 +24,7 @@ class Kids:
             spoken.lower(): placeholder_by_name[kid.name] for kid in kids for spoken in [kid.name, *kid.aliases]
         }
         longest_first = sorted(self.placeholder_by_spoken, key=len, reverse=True)
+        self.placeholder_pattern = re.compile(r"\b(?:" + "|".join(self.name_by_placeholder) + r")\b")
         self.spoken_names = re.compile(r"\b(?:" + "|".join(map(re.escape, longest_first)) + r")\b", re.IGNORECASE)
 
     @property
@@ -32,6 +33,9 @@ class Kids:
 
     def anonymise(self, text: str) -> str:
         return self.spoken_names.sub(lambda match: self.placeholder_by_spoken[match.group().lower()], text)
+
+    def restore_names(self, text: str) -> str:
+        return self.placeholder_pattern.sub(lambda match: self.name_by_placeholder[match.group()], text)
 
     def name_of(self, placeholder: str) -> str | None:
         return self.name_by_placeholder.get(placeholder)

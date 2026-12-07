@@ -24,7 +24,7 @@ CASES = [
     ("Zosia made scrambled eggs for everyone", ["Zosia"], "meal", 2),
     ("Ania made sandwiches for breakfast", ["Ania"], "meal", 1),
     ("Zosia cooked pasta with tomato sauce for the whole family", ["Zosia"], "meal", 3),
-    ("Kasia poured cereal and milk for everybody", ["Kasia"], "meal", 1),
+    ('Zosia made breakfast\nAsked "What did you make?", she answered: pancakes from scratch', ["Zosia"], "meal", 3),
     ("Ania made pancakes from scratch", ["Ania"], "meal", 3),
     ("Zosia made porridge for her sisters", ["Zosia"], "meal", 2),
     ("Kasia made breakfast", ["Kasia"], "meal", None),
@@ -41,7 +41,7 @@ CASES = [
     ("Zosia started the washing machine", ["Zosia"], "laundry_run", None),
     ("Kasia vacuumed the living room", ["Kasia"], "vacuum", 1),
     ("Zosia vacuumed the whole upstairs", ["Zosia"], "vacuum", 2),
-    ("Ania took out the recycling", ["Ania"], "bins", None),
+    ('Ania cleaned up\nAsked "Cleaning up after what?", she answered: after a snack', ["Ania"], "meal_cleanup", 1),
     ("Zosia cleaned the bathroom sink and the mirror", ["Zosia"], "bathroom_sink", None),
     ("Zosia cleaned the whole bathroom, toilet and shower too", ["Zosia"], "bathroom_full", None),
     ("Kasia fed the cat", ["Kasia"], "pet_or_plants", None),
@@ -72,7 +72,7 @@ async def run_cases(tracker: ChoreTracker, kids: Kids) -> list[str]:
             continue
         found = [
             (
-                reported.kids + (["?"] if reported.unknown_name else []),
+                reported.kids + (["?"] if reported.unknown_names else []),
                 reported.chore.id if reported.chore else "self",
                 reported.level,
             )

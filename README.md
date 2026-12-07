@@ -13,8 +13,8 @@ The girls report the chores they did to an Alexa custom skill; this service reco
 A report ("Zosia made scrambled eggs") goes through `app/conversation.py`, which knows nothing about Alexa
 (`app/alexa.py` is the adapter): the girls' names are swapped for "Girl A/B/C" (`app/kids.py`), one Groq call
 extracts the chores (`app/extraction.py`), code applies the level rules and the catalogue's points, and the
-entries go into SQLite (`app/store.py`, table `entries`). A missing name or a missing meal detail is asked for
-once; "that's wrong" marks the last report `undone`. Conversation state is in memory, per Alexa session.
+entries go into SQLite (`app/store.py`, table `entries`). A missing name is asked for (twice at most), and a missing meal or
+cleanup detail once; "that's wrong" marks the last report `undone`. Conversation state is in memory, per Alexa session.
 
 Amazon's `ask-sdk-webservice-support` verifier was the first choice; it does not import on current OpenSSL
 (its `oscrypto` dependency fails to detect the libcrypto version), so the checks are written with
@@ -54,6 +54,7 @@ are typed into the console only, never committed.
 
 `python -m app.backup /data/chores.db /data/backup` writes `chores-<date>.db` with `VACUUM INTO` and keeps the
 last 14. Run it nightly at 03:00 (a CronJob on the same hostPath), before the house backup copies that folder.
+**Not scheduled yet:** the CronJob belongs to the `k3s-manifests` app, which is still to be written (Story 1).
 
 ## Development
 

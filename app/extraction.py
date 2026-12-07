@@ -2,12 +2,12 @@
 
 import asyncio
 import logging
-from typing import Annotated, Any
+from typing import Any
 
 from langchain_core.output_parsers import PydanticOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.runnables import Runnable
-from pydantic import BaseModel, BeforeValidator, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.catalogue import OTHER, Catalogue
 
@@ -17,15 +17,17 @@ TIMEOUT_SECONDS = 5
 SELF = "self"
 
 
-NullAsEmpty = Annotated[list[str], BeforeValidator(lambda names: names or [])]
-
-
 class ExtractedChore(BaseModel):
-    kids: NullAsEmpty = Field(default=[], description="Placeholders of the girls who did it, all if done together")
-    unknown_names: NullAsEmpty = Field(default=[], description="Names of children who did it that are not placeholders")
+    kids: list[str] = Field(default=[], description="Placeholders of the girls who did it, all if done together")
+    unknown_names: list[str] = Field(default=[], description="Who else did it, in the report's words")
     chore: str = Field(description="The chore id")
     detail: str = Field(default="", description="What exactly she did, in her words, e.g. 'scrambled eggs'")
     level: int | None = Field(default=None, description="The level number, or null")
+
+    @model_validator(mode="before")
+    @classmethod
+    def null_means_not_said(cls, data: Any) -> Any:
+        return {key: value for key, value in data.items() if value is not None} if isinstance(data, dict) else data
 
 
 class Extraction(BaseModel):
@@ -39,12 +41,13 @@ class ExtractionError(Exception):
 SYSTEM_PROMPT = """You turn a child's spoken report about household chores into structured data.
 
 The girls are called {girls}. Put the placeholder of the girl who did a chore in "kids". If several girls did one
-chore together, put all of them in that one entry. If the report says "I" or names nobody, leave "kids" empty.
-If a child whose name is not one of these placeholders did the chore, put that name in "unknown_names" exactly as
-said. Only names go there, never "I", "me", "she" or "my sister". Leave out adults who helped.
+chore together, put all of them in that one entry. If only the speaker did it ("I") or the report names nobody,
+leave "kids" and "unknown_names" empty. Any other child who did it and is not a placeholder - a name you do not
+know, "my sister", "she" - goes in "unknown_names" in the report's words; so does "I" when the speaker did it
+together with a named girl ("Girl A and I"). Leave out adults who helped.
 
 Chores, by id. Use the id whose description fits. If none fits, use "{other}". If she did something only for herself
-(her own breakfast, her own room, her own clothes) use "{self_chore}".
+(her own breakfast, her own room, her own clothes) and no chore below fits it, use "{self_chore}".
 {chores}
 
 For a chore with levels, set "level" to the number of the level whose description matches what she said. If she did

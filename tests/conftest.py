@@ -15,6 +15,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from cryptography.x509.verification import Store
+from dotenv import dotenv_values
 from fastapi import Request
 from fastapi.testclient import TestClient
 from langchain_core.prompt_values import PromptValue
@@ -22,7 +23,7 @@ from langchain_core.runnables import RunnableLambda
 
 # Before the app imports: settings read the environment when first imported
 os.environ.setdefault("ALEXA_SKILL_ID", "amzn1.ask.skill.test")
-os.environ.setdefault("GROQ_API_KEY", "not-used-the-llm-is-faked")
+os.environ.setdefault("GROQ_API_KEY", dotenv_values(".env").get("GROQ_API_KEY") or "not-used-the-llm-is-faked")
 
 from app import alexa_verification
 from app.alexa_models import AlexaRequest
