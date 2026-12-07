@@ -74,8 +74,10 @@ def make_cert(
     issuer: x509.Certificate | None,
     issuer_key: rsa.RSAPrivateKey,
     is_ca: bool,
+    domain: str = alexa_verification.SIGNING_CERT_DOMAIN,
+    expired: bool = False,
 ) -> x509.Certificate:
-    now = datetime.now(UTC)
+    now = datetime.now(UTC) - timedelta(days=60 if expired else 0)
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, subject)])
     builder = (
         x509.CertificateBuilder()
@@ -95,26 +97,34 @@ def make_cert(
         )
     else:
         builder = builder.add_extension(
-            x509.SubjectAlternativeName([x509.DNSName(alexa_verification.SIGNING_CERT_DOMAIN)]), critical=False
+            x509.SubjectAlternativeName([x509.DNSName(domain)]), critical=False
         ).add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
     return builder.sign(issuer_key, hashes.SHA256())
 
 
-@pytest.fixture(scope="session")
-def amazon() -> AmazonSigner:
+def make_signer(domain: str = alexa_verification.SIGNING_CERT_DOMAIN, expired: bool = False) -> AmazonSigner:
     root_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     root = make_cert("Test Root CA", root_key, None, root_key, is_ca=True)
     signing_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    signing_cert = make_cert("echo-api.amazon.com", signing_key, root, root_key, is_ca=False)
+    signing_cert = make_cert(domain, signing_key, root, root_key, is_ca=False, domain=domain, expired=expired)
     return AmazonSigner(root, signing_key, signing_cert)
+
+
+def trust(signer: AmazonSigner, monkeypatch: pytest.MonkeyPatch) -> AmazonSigner:
+    """Production verification, with the signer's root trusted and its chain served without the network."""
+    monkeypatch.setattr(alexa_verification, "trusted_roots", lambda: Store([signer.root]))
+    monkeypatch.setattr(alexa_verification, "fetch_cert_chain", lambda url: signer.chain_pem())
+    return signer
+
+
+@pytest.fixture(scope="session")
+def amazon() -> AmazonSigner:
+    return make_signer()
 
 
 @pytest.fixture
 def trusted_amazon(amazon: AmazonSigner, monkeypatch: pytest.MonkeyPatch) -> AmazonSigner:
-    """Production verification, with the test root trusted and the chain served without the network."""
-    monkeypatch.setattr(alexa_verification, "trusted_roots", lambda: Store([amazon.root]))
-    monkeypatch.setattr(alexa_verification, "fetch_cert_chain", lambda url: amazon.chain_pem())
-    return amazon
+    return trust(amazon, monkeypatch)
 
 
 @pytest.fixture

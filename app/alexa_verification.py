@@ -6,6 +6,7 @@ https://developer.amazon.com/en-US/docs/alexa/custom-skills/host-a-custom-skill-
 
 import base64
 import binascii
+import http.client
 import posixpath
 import urllib.request
 from datetime import datetime, timedelta
@@ -41,7 +42,7 @@ def check_timestamp(timestamp: datetime, now: datetime) -> None:
 
 
 def check_signature(body: bytes, signature_b64: str, cert_chain_url: str, now: datetime) -> None:
-    signing_cert = verified_signing_cert(cert_chain_url, now)
+    signing_cert = verified_signing_cert(canonical_cert_chain_url(cert_chain_url), now)
     public_key = signing_cert.public_key()
     if not isinstance(public_key, rsa.RSAPublicKey):
         raise AlexaVerificationError("signing certificate does not hold an RSA key")
@@ -52,10 +53,9 @@ def check_signature(body: bytes, signature_b64: str, cert_chain_url: str, now: d
 
 
 def verified_signing_cert(cert_chain_url: str, now: datetime) -> x509.Certificate:
-    check_cert_chain_url(cert_chain_url)
     try:
         leaf, *intermediates = x509.load_pem_x509_certificates(fetch_cert_chain(cert_chain_url))
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, http.client.HTTPException) as e:
         raise AlexaVerificationError("certificate chain could not be fetched or read") from e
     verifier = PolicyBuilder().store(trusted_roots()).time(now).build_server_verifier(x509.DNSName(SIGNING_CERT_DOMAIN))
     try:
@@ -65,16 +65,21 @@ def verified_signing_cert(cert_chain_url: str, now: datetime) -> x509.Certificat
     return leaf
 
 
-def check_cert_chain_url(url: str) -> None:
-    parts = urlsplit(url)
+def canonical_cert_chain_url(url: str) -> str:
+    """The URL to fetch the chain from, rebuilt from the checked parts so that nothing else in it is used."""
+    try:
+        parts = urlsplit(url)
+        is_amazons = (
+            parts.scheme.lower() == "https"
+            and (parts.hostname or "").lower() == CERT_HOST
+            and parts.port in (None, 443)
+        )
+    except ValueError as e:  # a malformed host or port
+        raise AlexaVerificationError("certificate chain URL is malformed") from e
     path = posixpath.normpath(parts.path)
-    if (
-        parts.scheme.lower() != "https"
-        or (parts.hostname or "").lower() != CERT_HOST
-        or parts.port not in (None, 443)
-        or not path.startswith(CERT_PATH_PREFIX)
-    ):
+    if not is_amazons or not path.startswith(CERT_PATH_PREFIX):
         raise AlexaVerificationError("certificate chain URL is not Amazon's")
+    return f"https://{CERT_HOST}{path}"
 
 
 @lru_cache(maxsize=8)  # Amazon reuses one chain for months; a re-fetch per request would cost latency

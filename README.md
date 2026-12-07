@@ -36,6 +36,6 @@ are typed into the console only, never committed.
 ```
 uv run pytest
 uv run ruff check
-uv run mypy app tests
+uv run mypy
 ./build_image.sh
 ```

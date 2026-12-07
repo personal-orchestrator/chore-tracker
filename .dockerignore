@@ -1,5 +1,5 @@
 .venv
 .git
-data
-kids.yaml
-.env*
+**/data
+**/kids.yaml
+**/.env*

@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
 
 from app.alexa_models import AlexaRequest
@@ -22,8 +23,12 @@ async def verified_alexa_request(request: Request) -> AlexaRequest:
         alexa_request = AlexaRequest.model_validate_json(body)
         check_skill_id(alexa_request.context.system.application.application_id, settings.alexa_skill_id)
         check_timestamp(alexa_request.request.timestamp, now)
-        check_signature(
-            body, request.headers.get("Signature-256", ""), request.headers.get("SignatureCertChainUrl", ""), now
+        await run_in_threadpool(  # fetches the certificate chain on a cache miss
+            check_signature,
+            body,
+            request.headers.get("Signature-256", ""),
+            request.headers.get("SignatureCertChainUrl", ""),
+            now,
         )
     except (ValidationError, AlexaVerificationError) as e:
         logger.warning(f"Rejected an /alexa request: {e}")

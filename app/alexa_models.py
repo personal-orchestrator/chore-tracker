@@ -1,26 +1,22 @@
 """The parts of Alexa's request JSON this service reads; everything else is ignored."""
 
-from datetime import datetime
+from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 
 class AlexaModel(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+    model_config = ConfigDict(alias_generator=to_camel)
 
 
 class Application(AlexaModel):
     application_id: str
 
 
-class Person(AlexaModel):
-    person_id: str
-
-
 class System(AlexaModel):
     application: Application
-    person: Person | None = None
+    person: dict[str, Any] | None = None  # present when Alexa recognised the speaker's voice
 
 
 class Context(AlexaModel):
@@ -43,7 +39,7 @@ class Intent(AlexaModel):
 
 class Request(AlexaModel):
     type: str
-    timestamp: datetime
+    timestamp: AwareDatetime
     intent: Intent | None = None
 
 

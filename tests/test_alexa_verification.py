@@ -4,8 +4,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import alexa_verification
-from app.alexa_verification import AlexaVerificationError, check_cert_chain_url
-from tests.conftest import AmazonSigner, alexa_body
+from app.alexa_verification import AlexaVerificationError, canonical_cert_chain_url
+from tests.conftest import AmazonSigner, alexa_body, make_signer, trust
 
 
 def post(client: TestClient, body: bytes, headers: dict[str, str]):
@@ -28,10 +28,27 @@ def test_a_bad_signature_is_rejected(client: TestClient, trusted_amazon: AmazonS
     assert post(client, body, signed_for_another_body).status_code == 400
 
 
-def test_an_expired_timestamp_is_rejected(client: TestClient, trusted_amazon: AmazonSigner):
-    body = alexa_body(timestamp=datetime.now(UTC) - timedelta(seconds=151))
+@pytest.mark.parametrize("age", [timedelta(seconds=151), timedelta(seconds=-151)])
+def test_a_timestamp_out_of_range_is_rejected(client: TestClient, trusted_amazon: AmazonSigner, age: timedelta):
+    body = alexa_body(timestamp=datetime.now(UTC) - age)
 
     assert post(client, body, trusted_amazon.headers(body)).status_code == 400
+
+
+def test_a_timestamp_without_a_timezone_is_rejected(client: TestClient, trusted_amazon: AmazonSigner):
+    body = alexa_body().replace(b'Z"', b'"')
+
+    assert post(client, body, trusted_amazon.headers(body)).status_code == 400
+
+
+@pytest.mark.parametrize("signer", [make_signer(domain="evil.example.com"), make_signer(expired=True)])
+def test_a_certificate_for_another_domain_or_expired_is_rejected(
+    client: TestClient, signer: AmazonSigner, monkeypatch: pytest.MonkeyPatch
+):
+    trust(signer, monkeypatch)
+    body = alexa_body()
+
+    assert post(client, body, signer.headers(body)).status_code == 400
 
 
 def test_another_skill_is_rejected(client: TestClient, trusted_amazon: AmazonSigner):
@@ -64,7 +81,7 @@ def test_a_certificate_not_chaining_to_a_trusted_root_is_rejected(
     ],
 )
 def test_amazons_certificate_urls_are_accepted(url: str):
-    check_cert_chain_url(url)
+    assert canonical_cert_chain_url(url) == "https://s3.amazonaws.com/echo.api/echo-api-cert.pem"
 
 
 @pytest.mark.parametrize(
@@ -76,8 +93,11 @@ def test_amazons_certificate_urls_are_accepted(url: str):
         "https://s3.amazonaws.com/invalid.path/echo-api-cert.pem",
         "https://s3.amazonaws.com:563/echo.api/echo-api-cert.pem",
         "https://s3.amazonaws.com/echo.api/../other/echo-api-cert.pem",
+        "https://s3.amazonaws.com:abc/echo.api/echo-api-cert.pem",
+        "https://s3.amazonaws.com:99999/echo.api/echo-api-cert.pem",
+        "https://[s3.amazonaws.com/echo.api/echo-api-cert.pem",
     ],
 )
 def test_other_certificate_urls_are_rejected(url: str):
     with pytest.raises(AlexaVerificationError):
-        check_cert_chain_url(url)
+        canonical_cert_chain_url(url)
