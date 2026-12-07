@@ -40,6 +40,11 @@ class ReportedChore:
     chore: Chore | None  # None: something she did only for herself
     detail: str
     level: int | None  # 1-based; None when the report did not say enough, or the chore has no levels
+    unknown_name: bool = False  # it names a girl kids.yaml does not know (yet): ask, never assume
+
+    @property
+    def needs_name(self) -> bool:
+        return self.unknown_name or not self.kids
 
 
 @dataclass
@@ -52,7 +57,7 @@ class PendingReport:
 
     @property
     def waiting_for_name(self) -> bool:
-        return any(not chore.kids for chore in self.chores)
+        return any(chore.needs_name for chore in self.chores)
 
 
 @dataclass
@@ -61,6 +66,10 @@ class Conversation:
     kid: str | None = None
     last_report_ids: list[int] = field(default_factory=list)
     pending: PendingReport | None = None
+
+
+def unique(names: list[str]) -> list[str]:
+    return list(dict.fromkeys(names))
 
 
 def points_text(points: float) -> str:
@@ -94,6 +103,11 @@ class ChoreTracker:
             conversation.pending = None
             return Reply(TRY_AGAIN)
 
+    def help(self, conversation_id: str) -> Reply:
+        """Anything else she says drops a waiting question, so her next report is not taken as its answer."""
+        self.conversation(conversation_id).pending = None
+        return Reply(HELP, HELP)
+
     def undo(self, conversation_id: str) -> Reply:
         conversation = self.conversation(conversation_id)
         if conversation.pending is not None:
@@ -104,6 +118,7 @@ class ChoreTracker:
         self.store.mark_undone(conversation.last_report_ids)
         logger.info(f"Entries {conversation.last_report_ids} undone")
         conversation.last_report_ids = []
+        conversation.kid = None  # the name may be what was wrong
         return Reply(TAKEN_BACK, ANYTHING_ELSE)
 
     async def new_report(self, conversation: Conversation, text: str) -> Reply:
@@ -118,7 +133,10 @@ class ChoreTracker:
     def name_answer(self, conversation: Conversation, pending: PendingReport, text: str) -> Reply:
         kid = self.kids.find(text)
         if kid is not None:
-            conversation.kid = kid
+            for chore in pending.chores:
+                if chore.needs_name:
+                    chore.kids = unique([*chore.kids, kid])
+                    chore.unknown_name = False
             return self.next_step(conversation, pending)
         pending.name_misses += 1
         logger.info(f"Name not recognised, heard {text!r}: add this spelling to kids.yaml and the KID_NAME slot")
@@ -128,17 +146,21 @@ class ChoreTracker:
         return Reply(NAME_NOT_CAUGHT)
 
     async def detail_answer(self, conversation: Conversation, pending: PendingReport, text: str) -> Reply:
+        """Scores the answer with a second call; it only settles the level, and detail, of the chores asked about."""
         pending.said = f'{pending.said}\nAsked "{pending.follow_up}", she answered: {text}'
         extraction = await self.extractor.extract(self.kids.anonymise(pending.said))
-        # If the model finds nothing in the longer text, keep the first reading; its unclear levels become level 1
-        pending.chores = self.reported_chores(extraction) or pending.chores
+        rescored = {chore.chore.id: chore for chore in self.reported_chores(extraction) if chore.chore}
+        for chore in pending.chores:
+            if chore.chore and chore.level is None and chore.chore.id in rescored:
+                chore.level = rescored[chore.chore.id].level
+                chore.detail = rescored[chore.chore.id].detail or chore.detail
         pending.extraction_json = extraction.model_dump_json()
-        return self.next_step(conversation, pending)
+        return self.next_step(conversation, pending)  # a level still unclear is stored as level 1
 
     def next_step(self, conversation: Conversation, pending: PendingReport) -> Reply:
         """Asks for the name first, then for the detail of a meal or a cleanup, then stores the report."""
         for chore in pending.chores:
-            if not chore.kids and conversation.kid:
+            if not chore.kids and not chore.unknown_name and conversation.kid:
                 chore.kids = [conversation.kid]
         if pending.waiting_for_name:
             return Reply(WHO_DID_THAT, WHO_DID_THAT, ask_for="kid")
@@ -163,12 +185,15 @@ class ChoreTracker:
         """The level rules: whatever the model returns, the chore is one we know and the level one it has."""
         reported = []
         for extracted in extraction.entries:
-            kids = [name for placeholder in extracted.kids if (name := self.kids.name_of(placeholder))]
+            kids = unique([name for placeholder in extracted.kids if (name := self.kids.name_of(placeholder))])
+            unknown = [said for said in extracted.kids if self.kids.name_of(said) is None]
+            if unknown:
+                logger.info(f"Names not in kids.yaml: {unknown}: add the spellings Alexa produces")
             chore = None if extracted.chore == SELF else self.catalogue.chore_or_other(extracted.chore)
             level = extracted.level if chore and chore.levels else None
             if level is not None and chore is not None:
                 level = min(max(level, 1), len(chore.levels))
-            reported.append(ReportedChore(kids, chore, extracted.detail, level))
+            reported.append(ReportedChore(kids, chore, extracted.detail, level, unknown_name=bool(unknown)))
         return reported
 
     def entry(self, conversation: Conversation, pending: PendingReport, reported: ReportedChore, kid: str) -> Entry:

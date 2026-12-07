@@ -39,7 +39,7 @@ CERT_CHAIN_URL = "https://s3.amazonaws.com/echo.api/echo-api-cert.pem"
 
 def alexa_body(
     intent: str | None = "ReportIntent",
-    slots: dict[str, str] | None = None,
+    slots: dict[str, dict[str, Any]] | None = None,
     session_id: str = "session-1",
     skill_id: str | None = None,
     timestamp: datetime | None = None,
@@ -54,7 +54,7 @@ def alexa_body(
         request["intent"] = {
             "name": intent,
             "confirmationStatus": "NONE",
-            "slots": {name: {"name": name, "value": value} for name, value in (slots or {}).items()},
+            "slots": {name: {"name": name, **slot} for name, slot in (slots or {}).items()},
         }
     application = {"applicationId": skill_id or settings.alexa_skill_id}
     envelope = {
@@ -215,8 +215,18 @@ def say(client: TestClient):
     """Talks to /alexa as a girl would, with request verification replaced (its own tests use the real one)."""
     app.dependency_overrides[verified_alexa_request] = unverified_alexa_request
 
-    def say(report: str | None = None, intent: str | None = "ReportIntent", kid: str | None = None) -> dict[str, Any]:
-        slots = {name: value for name, value in (("report", report), ("kid", kid)) if value is not None}
+    def say(
+        report: str | None = None,
+        intent: str | None = "ReportIntent",
+        kid: str | None = None,
+        kid_resolved_to: str | None = None,
+    ) -> dict[str, Any]:
+        slots: dict[str, dict[str, Any]] = {
+            name: {"value": value} for name, value in (("report", report), ("kid", kid)) if value is not None
+        }
+        if kid_resolved_to:
+            match = {"status": {"code": "ER_SUCCESS_MATCH"}, "values": [{"value": {"name": kid_resolved_to}}]}
+            slots["kid"]["resolutions"] = {"resolutionsPerAuthority": [match]}
         response = client.post("/alexa", content=alexa_body(intent=intent, slots=slots))
         assert response.status_code == 200
         return response.json()["response"]

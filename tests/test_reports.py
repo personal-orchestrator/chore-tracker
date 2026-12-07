@@ -1,11 +1,12 @@
 """Reports through /alexa, with the LLM faked behind the real prompt and parser (plan: The gate)."""
 
+import json
 from pathlib import Path
 
 import pytest
 
 from app import extraction
-from tests.conftest import KIDS, FakeLLM, chore, stored
+from tests.conftest import KIDS, FakeLLM, alexa_body, chore, stored
 
 ANYTHING_ELSE = "Anything else? Or say 'that's wrong'."
 
@@ -243,3 +244,89 @@ def test_the_conversation_is_forgotten_when_the_session_ends(say, client, llm: F
     say(intent="AMAZON.StopIntent")
 
     assert tracker.conversations == {}
+
+
+def test_an_unknown_name_is_asked_about_even_when_a_girl_was_named_before(say, llm: FakeLLM, db_path: Path):
+    llm.reply(chore(["Girl C"], "table_set"))
+    llm.reply(chore(["Susie"], "dishwasher_unload"))
+    say("Kasia set the table")
+
+    question = say("Susie unloaded the dishwasher")
+    say(kid="Ania")
+
+    assert speech(question) == "Who did that?"
+    assert [e["kid"] for e in stored(db_path)] == ["Kasia", "Ania"]
+
+
+def test_an_unknown_sister_in_a_shared_chore_is_asked_about_and_the_points_split(say, llm: FakeLLM, db_path: Path):
+    llm.reply(chore(["Girl A", "Susie"], "dishwasher_unload"))
+
+    assert speech(say("Zosia and Susie unloaded the dishwasher")) == "Who did that?"
+    say(kid="Kasia")
+
+    assert [(e["kid"], e["points"]) for e in stored(db_path)] == [("Zosia", 1), ("Kasia", 1)]
+
+
+def test_a_girl_named_twice_in_one_chore_gets_one_entry(say, llm: FakeLLM, db_path: Path):
+    llm.reply(chore(["Girl A", "Girl A"], "dishwasher_unload"))
+
+    say("Zosia, yes Zosia, unloaded the dishwasher")
+
+    assert [(e["kid"], e["points"]) for e in stored(db_path)] == [("Zosia", 2)]
+
+
+def test_kids_null_from_the_model_means_nobody_was_named(say, llm: FakeLLM):
+    llm.replies.append('{"entries": [{"kids": null, "chore": "dishwasher_unload", "detail": "", "level": null}]}')
+
+    assert speech(say("I unloaded the dishwasher")) == "Who did that?"
+
+
+def test_the_name_alexa_resolved_is_used_over_what_it_heard(say, llm: FakeLLM, db_path: Path):
+    llm.reply(chore([], "dishwasher_unload"))
+    say("I unloaded the dishwasher")
+
+    say(kid="Casha", kid_resolved_to="Kasia")
+
+    assert [e["kid"] for e in stored(db_path)] == ["Kasia"]
+
+
+@pytest.mark.parametrize("intent", ["AMAZON.FallbackIntent", "AMAZON.HelpIntent"])
+def test_another_intent_during_a_question_drops_it_so_the_next_report_is_new(
+    say, llm: FakeLLM, db_path: Path, intent: str
+):
+    llm.reply(chore([], "dishwasher_unload"))
+    llm.reply(chore(["Girl C"], "table_set"))
+    say("I unloaded the dishwasher")
+
+    say(intent=intent)
+    say("Kasia set the table")
+
+    assert [(e["kid"], e["chore"]) for e in stored(db_path)] == [("Kasia", "table_set")]
+
+
+def test_after_thats_wrong_the_name_is_asked_again(say, llm: FakeLLM):
+    llm.reply(chore(["Girl C"], "table_set"))
+    llm.reply(chore([], "table_set"))
+    say("Kasia set the table")
+    say(intent="UndoIntent")
+
+    assert speech(say("I set the table")) == "Who did that?"
+
+
+def test_a_session_the_skill_ends_itself_is_forgotten(say, llm: FakeLLM, tracker):
+    llm.replies.append(ValueError("Groq is down"))
+
+    say("Zosia unloaded the dishwasher")
+
+    assert tracker.conversations == {}
+
+
+def test_an_alexa_error_report_without_a_session_is_accepted(client, monkeypatch: pytest.MonkeyPatch, say):
+    body = json.loads(alexa_body(intent=None))
+    del body["session"]
+    body["request"] = {**body["request"], "type": "System.ExceptionEncountered", "error": {"type": "INVALID_RESPONSE"}}
+
+    response = client.post("/alexa", json=body)
+
+    assert response.status_code == 200
+    assert response.json()["response"] == {}

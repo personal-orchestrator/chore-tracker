@@ -8,6 +8,15 @@ from app import alexa_verification
 from app.alexa_verification import AlexaVerificationError, canonical_cert_chain_url
 from tests.conftest import AmazonSigner, FakeLLM, alexa_body, chore, make_signer, stored, trust
 
+REPORT = {"report": {"value": "zosia unloaded the dishwasher"}}
+
+
+@pytest.fixture
+def llm_ready(llm: FakeLLM) -> FakeLLM:
+    """A report the LLM would turn into an entry, if verification ever let the request through."""
+    llm.reply(chore(["Girl A"], "dishwasher_unload"))
+    return llm
+
 
 def post(client: TestClient, body: bytes, headers: dict[str, str]):
     return client.post("/alexa", content=body, headers=headers)
@@ -17,7 +26,7 @@ def test_a_correctly_signed_request_is_answered(
     client: TestClient, trusted_amazon: AmazonSigner, llm: FakeLLM, db_path: Path
 ):
     llm.reply(chore(["Girl A"], "dishwasher_unload"))
-    body = alexa_body(slots={"report": "zosia unloaded the dishwasher"})
+    body = alexa_body(slots=REPORT)
 
     response = post(client, body, trusted_amazon.headers(body))
 
@@ -29,8 +38,8 @@ def test_a_bad_signature_is_rejected_and_nothing_is_stored(
     client: TestClient, trusted_amazon: AmazonSigner, llm: FakeLLM, db_path: Path
 ):
     llm.reply(chore(["Girl A"], "dishwasher_unload"))
-    body = alexa_body(slots={"report": "zosia unloaded the dishwasher"})
-    signed_for_another_body = trusted_amazon.headers(alexa_body(slots={"report": "something else"}))
+    body = alexa_body(slots=REPORT)
+    signed_for_another_body = trusted_amazon.headers(alexa_body(slots={"report": {"value": "something else"}}))
 
     assert post(client, body, signed_for_another_body).status_code == 400
     assert llm.prompts == []
@@ -38,10 +47,14 @@ def test_a_bad_signature_is_rejected_and_nothing_is_stored(
 
 
 @pytest.mark.parametrize("age", [timedelta(seconds=151), timedelta(seconds=-151)])
-def test_a_timestamp_out_of_range_is_rejected(client: TestClient, trusted_amazon: AmazonSigner, age: timedelta):
-    body = alexa_body(timestamp=datetime.now(UTC) - age)
+def test_a_timestamp_out_of_range_is_rejected_and_nothing_is_stored(
+    client: TestClient, trusted_amazon: AmazonSigner, age: timedelta, llm_ready: FakeLLM, db_path: Path
+):
+    body = alexa_body(slots=REPORT, timestamp=datetime.now(UTC) - age)
 
     assert post(client, body, trusted_amazon.headers(body)).status_code == 400
+    assert llm_ready.prompts == []
+    assert stored(db_path) == []
 
 
 def test_a_timestamp_without_a_timezone_is_rejected(client: TestClient, trusted_amazon: AmazonSigner):
@@ -60,10 +73,14 @@ def test_a_certificate_for_another_domain_or_expired_is_rejected(
     assert post(client, body, signer.headers(body)).status_code == 400
 
 
-def test_another_skill_is_rejected(client: TestClient, trusted_amazon: AmazonSigner):
-    body = alexa_body(skill_id="amzn1.ask.skill.someone-else")
+def test_another_skill_is_rejected_and_nothing_is_stored(
+    client: TestClient, trusted_amazon: AmazonSigner, llm_ready: FakeLLM, db_path: Path
+):
+    body = alexa_body(slots=REPORT, skill_id="amzn1.ask.skill.someone-else")
 
     assert post(client, body, trusted_amazon.headers(body)).status_code == 400
+    assert llm_ready.prompts == []
+    assert stored(db_path) == []
 
 
 def test_missing_signature_headers_are_rejected(client: TestClient, trusted_amazon: AmazonSigner):

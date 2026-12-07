@@ -2,12 +2,12 @@
 
 import asyncio
 import logging
-from typing import Any
+from typing import Annotated, Any
 
 from langchain_core.output_parsers import PydanticOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.runnables import Runnable
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field
 
 from app.catalogue import OTHER, Catalogue
 
@@ -18,7 +18,9 @@ SELF = "self"
 
 
 class ExtractedChore(BaseModel):
-    kids: list[str] = Field(description="Placeholders of the girls who did this chore, all of them if done together")
+    kids: Annotated[list[str], BeforeValidator(lambda kids: kids or [])] = Field(
+        default=[], description="Placeholders of the girls who did this chore, all of them if done together"
+    )
     chore: str = Field(description="The chore id")
     detail: str = Field(default="", description="What exactly she did, in her words, e.g. 'scrambled eggs'")
     level: int | None = Field(default=None, description="The level number, or null")
@@ -36,6 +38,8 @@ SYSTEM_PROMPT = """You turn a child's spoken report about household chores into 
 
 The girls are called {girls}. Put the placeholder of the girl who did a chore in "kids". If several girls did one
 chore together, put all of them in that one entry. If the report says "I" or names nobody, leave "kids" empty.
+If a chore was done by a child whose name is not one of these placeholders, put her name in "kids" exactly as said.
+Only children go in "kids": leave out adults who helped.
 
 Chores, by id. Use the id whose description fits. If none fits, use "{other}". If she did something only for herself
 (her own breakfast, her own room, her own clothes) use "{self_chore}".

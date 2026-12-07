@@ -13,26 +13,39 @@ BYE = "Bye!"
 ENDING_INTENTS = {"AMAZON.StopIntent", "AMAZON.CancelIntent", "AMAZON.NoIntent"}
 
 
+NO_SPEECH: dict[str, Any] = {"version": "1.0", "response": {}}
+
+
 async def respond(tracker: ChoreTracker, alexa_request: AlexaRequest) -> dict[str, Any]:
-    session_id = alexa_request.session.session_id
     request = alexa_request.request
+    if alexa_request.session is None:
+        logger.warning(f"Alexa sent {request.type} outside a session: {request.error}")
+        return NO_SPEECH
+    session_id = alexa_request.session.session_id
     if request.type == "SessionEndedRequest":
         tracker.end(session_id)
-        return {"version": "1.0", "response": {}}  # Alexa accepts no speech here
+        return NO_SPEECH  # Alexa accepts no speech here
+    reply = await reply_to(tracker, alexa_request, session_id)
+    if reply.reprompt is None:  # Alexa sends no SessionEndedRequest for a session the skill closes itself
+        tracker.end(session_id)
+    return alexa_response(reply)
+
+
+async def reply_to(tracker: ChoreTracker, alexa_request: AlexaRequest, session_id: str) -> Reply:
+    request = alexa_request.request
     if request.type == "LaunchRequest" or request.intent is None:
-        return alexa_response(Reply(WELCOME, HELP))
+        return Reply(WELCOME, HELP)
     if request.intent.name == "ReportIntent":
         heard = alexa_request.slot_value("kid") or alexa_request.slot_value("report") or ""
         # For the Story 1 session with the girls (LOG_LEVEL=DEBUG): what Alexa heard, and whether it knew the voice
         recognised = alexa_request.context.system.person is not None
         logger.debug(f"Alexa heard {heard!r}, recognised person: {recognised}")
-        return alexa_response(await tracker.hear(session_id, heard))
+        return await tracker.hear(session_id, heard)
     if request.intent.name == "UndoIntent":
-        return alexa_response(tracker.undo(session_id))
+        return tracker.undo(session_id)
     if request.intent.name in ENDING_INTENTS:
-        tracker.end(session_id)
-        return alexa_response(Reply(BYE))
-    return alexa_response(Reply(HELP, HELP))
+        return Reply(BYE)
+    return tracker.help(session_id)
 
 
 def alexa_response(reply: Reply) -> dict[str, Any]:

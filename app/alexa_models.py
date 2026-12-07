@@ -27,9 +27,39 @@ class Session(AlexaModel):
     session_id: str
 
 
+class ResolvedValue(AlexaModel):
+    name: str
+
+
+class ResolvedValueWrapper(AlexaModel):
+    value: ResolvedValue
+
+
+class ResolutionStatus(AlexaModel):
+    code: str
+
+
+class Resolution(AlexaModel):
+    status: ResolutionStatus
+    values: list[ResolvedValueWrapper] = []
+
+
+class Resolutions(AlexaModel):
+    resolutions_per_authority: list[Resolution]
+
+
 class Slot(AlexaModel):
     name: str
     value: str | None = None
+    resolutions: Resolutions | None = None  # entity resolution, for custom slot types such as KID_NAME
+
+    @property
+    def resolved_or_heard(self) -> str | None:
+        """The slot value's canonical name when Alexa matched it to one (a synonym to the name), else what it heard."""
+        for resolution in self.resolutions.resolutions_per_authority if self.resolutions else []:
+            if resolution.status.code == "ER_SUCCESS_MATCH" and resolution.values:
+                return resolution.values[0].value.name
+        return self.value
 
 
 class Intent(AlexaModel):
@@ -41,14 +71,15 @@ class Request(AlexaModel):
     type: str
     timestamp: AwareDatetime
     intent: Intent | None = None
+    error: dict[str, Any] | None = None  # on System.ExceptionEncountered: why Alexa rejected our last response
 
 
 class AlexaRequest(AlexaModel):
     context: Context
-    session: Session
+    session: Session | None = None  # absent on System.ExceptionEncountered
     request: Request
 
     def slot_value(self, slot_name: str) -> str | None:
         if self.request.intent is None or slot_name not in self.request.intent.slots:
             return None
-        return self.request.intent.slots[slot_name].value
+        return self.request.intent.slots[slot_name].resolved_or_heard

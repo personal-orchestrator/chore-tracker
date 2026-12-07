@@ -3,6 +3,8 @@ from contextlib import closing
 from datetime import date, timedelta
 from pathlib import Path
 
+import pytest
+
 from app.backup import KEEP, backup
 from app.store import EntryStore
 
@@ -35,3 +37,10 @@ def test_a_second_backup_on_the_same_day_replaces_the_first(tmp_path: Path):
     backup(db_path, tmp_path / "backup", date(2026, 12, 7))
 
     assert [path.name for path in (tmp_path / "backup").iterdir()] == ["chores-2026-12-07.db"]
+
+
+def test_a_missing_database_fails_instead_of_backing_up_an_empty_one(tmp_path: Path):
+    with pytest.raises(sqlite3.OperationalError):
+        backup(tmp_path / "missing.db", tmp_path / "backup", date(2026, 12, 7))
+
+    assert not (tmp_path / "missing.db").exists()
