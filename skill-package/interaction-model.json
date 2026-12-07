@@ -1,0 +1,50 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "chore tracker",
+      "intents": [
+        {
+          "name": "ReportIntent",
+          "slots": [
+            {"name": "report", "type": "AMAZON.SearchQuery", "samples": ["I {report}", "I made {report}", "after {report}"]},
+            {"name": "kid", "type": "KID_NAME", "samples": ["{kid}", "it was {kid}", "{kid} did"]}
+          ],
+          "samples": ["that {report}", "report {report}", "I {report}", "we {report}"]
+        },
+        {"name": "UndoIntent", "slots": [], "samples": ["that's wrong", "that is wrong", "undo", "wrong"]},
+        {"name": "StandingsIntent", "slots": [], "samples": ["who needs to do more", "who should do more", "how are we doing"]},
+        {"name": "AMAZON.CancelIntent", "samples": []},
+        {"name": "AMAZON.HelpIntent", "samples": []},
+        {"name": "AMAZON.StopIntent", "samples": []},
+        {"name": "AMAZON.NoIntent", "samples": []},
+        {"name": "AMAZON.NavigateHomeIntent", "samples": []},
+        {"name": "AMAZON.FallbackIntent", "samples": []}
+      ],
+      "types": [
+        {
+          "name": "KID_NAME",
+          "values": [
+            {"id": "zosia", "name": {"value": "Zosia", "synonyms": ["Zosienka", "Sosia"]}},
+            {"id": "ania", "name": {"value": "Ania", "synonyms": ["Anya", "Anna"]}},
+            {"id": "kasia", "name": {"value": "Kasia", "synonyms": ["Kasha", "Casha"]}}
+          ]
+        }
+      ]
+    },
+    "dialog": {
+      "intents": [
+        {
+          "name": "ReportIntent",
+          "delegationStrategy": "SKILL_RESPONSE",
+          "confirmationRequired": false,
+          "prompts": {},
+          "slots": [
+            {"name": "report", "type": "AMAZON.SearchQuery", "elicitationRequired": false, "confirmationRequired": false, "prompts": {}},
+            {"name": "kid", "type": "KID_NAME", "elicitationRequired": false, "confirmationRequired": false, "prompts": {}}
+          ]
+        }
+      ],
+      "delegationStrategy": "SKILL_RESPONSE"
+    }
+  }
+}
