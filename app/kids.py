@@ -42,4 +42,7 @@ class Kids:
 
 
 def load_kids(path: Path) -> Kids:
-    return Kids(TypeAdapter(list[Kid]).validate_python(yaml.safe_load(path.read_text())))
+    kids = TypeAdapter(list[Kid]).validate_python(yaml.safe_load(path.read_text()))
+    if not kids:
+        raise ValueError(f"{path} lists no girls")
+    return Kids(kids)

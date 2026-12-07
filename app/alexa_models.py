@@ -71,7 +71,7 @@ class Request(AlexaModel):
     type: str
     timestamp: AwareDatetime
     intent: Intent | None = None
-    error: dict[str, Any] | None = None  # on System.ExceptionEncountered: why Alexa rejected our last response
+    error: dict[str, Any] | None = None  # why Alexa rejected a response; on SessionEndedRequest with reason ERROR
 
 
 class AlexaRequest(AlexaModel):

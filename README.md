@@ -32,7 +32,7 @@ Environment variables (or `.env`, gitignored):
 | `KIDS_PATH` | default `/secrets/kids.yaml`, from the Secret |
 | `CATALOGUE_PATH` | default `config/catalogue.yaml` |
 | `DATA_DIR` | default `/data`; holds `chores.db` |
-| `LOG_LEVEL` | default `INFO`; `DEBUG` logs what Alexa heard (names included), for the Story 1 session |
+| `LOG_LEVEL` | default `INFO`, which logs names that were not recognised, so a parent can add the spelling; `DEBUG` also logs every report Alexa heard, for the Story 1 session |
 
 `kids.yaml` (gitignored; the girls' real names never go into git):
 

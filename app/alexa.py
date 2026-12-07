@@ -23,6 +23,8 @@ async def respond(tracker: ChoreTracker, alexa_request: AlexaRequest) -> dict[st
         return NO_SPEECH
     session_id = alexa_request.session.session_id
     if request.type == "SessionEndedRequest":
+        if request.error:  # how Alexa reports that it rejected our last response, e.g. a bad Dialog.ElicitSlot
+            logger.warning(f"Alexa ended the session with an error: {request.error}")
         tracker.end(session_id)
         return NO_SPEECH  # Alexa accepts no speech here
     reply = await reply_to(tracker, alexa_request, session_id)

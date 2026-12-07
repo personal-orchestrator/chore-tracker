@@ -18,7 +18,7 @@ def backup(db_path: Path, backup_dir: Path, today: date) -> Path:
     partial = target.with_suffix(".partial")
     partial.unlink(missing_ok=True)  # VACUUM INTO refuses to overwrite; left over only by a failed run
     # Read-only, so a wrong path fails instead of creating an empty database that rotation would keep
-    with closing(sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)) as conn:
+    with closing(sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)) as conn:
         conn.execute("VACUUM INTO ?", (str(partial),))
     partial.replace(target)
     for old in sorted(backup_dir.glob("chores-*.db"))[:-KEEP]:

@@ -248,7 +248,7 @@ def test_the_conversation_is_forgotten_when_the_session_ends(say, client, llm: F
 
 def test_an_unknown_name_is_asked_about_even_when_a_girl_was_named_before(say, llm: FakeLLM, db_path: Path):
     llm.reply(chore(["Girl C"], "table_set"))
-    llm.reply(chore(["Susie"], "dishwasher_unload"))
+    llm.reply(chore([], "dishwasher_unload", unknown=["Susie"]))
     say("Kasia set the table")
 
     question = say("Susie unloaded the dishwasher")
@@ -259,7 +259,7 @@ def test_an_unknown_name_is_asked_about_even_when_a_girl_was_named_before(say, l
 
 
 def test_an_unknown_sister_in_a_shared_chore_is_asked_about_and_the_points_split(say, llm: FakeLLM, db_path: Path):
-    llm.reply(chore(["Girl A", "Susie"], "dishwasher_unload"))
+    llm.reply(chore(["Girl A"], "dishwasher_unload", unknown=["Susie"]))
 
     assert speech(say("Zosia and Susie unloaded the dishwasher")) == "Who did that?"
     say(kid="Kasia")
@@ -330,3 +330,60 @@ def test_an_alexa_error_report_without_a_session_is_accepted(client, monkeypatch
 
     assert response.status_code == 200
     assert response.json()["response"] == {}
+
+
+def test_one_answer_scores_two_meals_separately(say, llm: FakeLLM, db_path: Path):
+    llm.reply(chore(["Girl A"], "meal"), chore(["Girl B"], "meal"))
+    llm.reply(chore(["Girl A"], "meal", "pancakes from scratch", 3), chore(["Girl B"], "meal", "toast", 1))
+
+    say("Zosia made breakfast and Ania made supper")
+    say("pancakes from scratch and toast")
+
+    assert [(e["kid"], e["level"], e["points"]) for e in stored(db_path)] == [
+        ("Zosia", "complex", 6),
+        ("Ania", "simple", 2),
+    ]
+
+
+def test_an_answer_showing_the_meal_was_for_herself_does_not_score(say, llm: FakeLLM, db_path: Path):
+    llm.reply(chore(["Girl C"], "meal"))
+    llm.reply(chore(["Girl C"], "self", "cereal for herself"))
+
+    say("Kasia made breakfast")
+    say("just cereal for me")
+
+    [entry] = stored(db_path)
+    assert (entry["chore"], entry["status"], entry["points"]) == ("self", "self", 0)
+
+
+def test_a_chore_mentioned_only_in_the_answer_is_stored_too(say, llm: FakeLLM, db_path: Path):
+    llm.reply(chore(["Girl A"], "meal"))
+    llm.reply(chore(["Girl A"], "meal", "toast", 1), chore([], "dishwasher_load"))
+
+    say("Zosia made breakfast")
+    # A name counts as known in the conversation once a report is stored, so this "I" is asked about
+    assert speech(say("toast, and I loaded the dishwasher")) == "Who did that?"
+    say(kid="Zosia")
+
+    assert [(e["kid"], e["chore"]) for e in stored(db_path)] == [("Zosia", "meal"), ("Zosia", "dishwasher_load")]
+
+
+def test_the_name_given_is_kept_when_the_detail_answer_is_read_again(say, llm: FakeLLM, db_path: Path):
+    llm.reply(chore([], "meal", unknown=["Susie"]))
+    llm.reply(chore([], "meal", "toast", 1, unknown=["Susie"]))
+
+    assert speech(say("Susie made breakfast")) == "Who did that?"
+    assert speech(say(kid="Ania")) == "What did you make?"
+    say("toast")
+
+    assert [(e["kid"], e["level"]) for e in stored(db_path)] == [("Ania", "simple")]
+
+
+def test_a_pronoun_in_kids_is_not_a_name(say, llm: FakeLLM, db_path: Path):
+    llm.reply(chore(["Girl C"], "table_set"))
+    llm.reply(chore(["me"], "pet_or_plants"))
+
+    say("Kasia set the table")
+    say("I also fed the cat")
+
+    assert [e["kid"] for e in stored(db_path)] == ["Kasia", "Kasia"]

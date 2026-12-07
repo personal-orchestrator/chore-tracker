@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 OTHER = "other"
 
@@ -24,6 +24,12 @@ class Chore(BaseModel):
 
 class Catalogue(BaseModel):
     chores: list[Chore]
+
+    @model_validator(mode="after")
+    def has_other(self) -> "Catalogue":
+        if OTHER not in {chore.id for chore in self.chores}:
+            raise ValueError(f"the catalogue needs the '{OTHER}' chore: reports that match nothing are stored as it")
+        return self
 
     def chore_or_other(self, chore_id: str) -> Chore:
         by_id = {chore.id: chore for chore in self.chores}

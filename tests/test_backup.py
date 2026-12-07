@@ -44,3 +44,14 @@ def test_a_missing_database_fails_instead_of_backing_up_an_empty_one(tmp_path: P
         backup(tmp_path / "missing.db", tmp_path / "backup", date(2026, 12, 7))
 
     assert not (tmp_path / "missing.db").exists()
+
+
+def test_a_path_with_uri_characters_is_backed_up_read_only(tmp_path: Path):
+    db_path = tmp_path / "a#b?c%" / "chores.db"
+    db_path.parent.mkdir()
+    EntryStore(db_path)
+
+    target = backup(db_path, tmp_path / "backup", date(2026, 12, 7))
+
+    assert count_entries(target) == 0  # the table exists: the real database was copied
+    assert not (tmp_path / "a").exists()  # the path, cut at "#", would have created an empty database here

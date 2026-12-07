@@ -169,8 +169,10 @@ class FakeLLM:
         return reply
 
 
-def chore(kids: list[str], chore: str, detail: str = "", level: int | None = None) -> dict[str, Any]:
-    return {"kids": kids, "chore": chore, "detail": detail, "level": level}
+def chore(
+    kids: list[str], chore: str, detail: str = "", level: int | None = None, unknown: list[str] | None = None
+) -> dict[str, Any]:
+    return {"kids": kids, "chore": chore, "detail": detail, "level": level, "unknown_names": unknown or []}
 
 
 @pytest.fixture
@@ -192,7 +194,7 @@ def tracker(llm: FakeLLM, db_path: Path):
     )
     app.dependency_overrides[get_tracker] = lambda: tracker
     yield tracker
-    app.dependency_overrides.clear()
+    app.dependency_overrides.pop(get_tracker)
 
 
 def stored(db_path: Path) -> list[dict[str, Any]]:
@@ -231,4 +233,5 @@ def say(client: TestClient):
         assert response.status_code == 200
         return response.json()["response"]
 
-    return say
+    yield say
+    app.dependency_overrides.pop(verified_alexa_request)
