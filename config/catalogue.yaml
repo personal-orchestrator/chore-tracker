@@ -1,0 +1,194 @@
+# Chore catalogue for chore-tracker (plan: .github docs/plans/chore-tracker.md).
+# Edit freely: points, levels, examples, ages. Copied from the plan's catalogue in Story 1;
+# this file is now the one to edit.
+#
+# How to read it
+#   points     1 point is about 5 minutes of real work. Compare chores with each other,
+#              not with a clock: if sorting laundry feels three times the work of setting the table,
+#              give it three times the points.
+#   min_age    only decides which chore the app SUGGESTS to the girl who needs to do more. Whatever a girl reports is
+#              recorded at any age. null = never suggested.
+#   levels     for chores whose effort varies. The AI picks the level from the "means" text, so write
+#              it as examples a child's sentence can be matched against. Level numbers start at 1.
+#   follow_up  when the girl did not say enough to pick a level, Alexa asks this once. Chores with
+#              levels but no follow_up get level 1 when unclear.
+#   id         used in the stored data. Do not rename an id once it has been used; add a new one
+#              instead. Changing points is fine: it affects new entries only.
+
+chores:
+
+  # --- Kitchen ---------------------------------------------------------------------------------
+
+  - id: dishwasher_unload
+    name: Unload the dishwasher
+    means: Empty the clean dishwasher and put everything away where it belongs.
+    min_age: 8
+    points: 2
+
+  - id: dishwasher_load
+    name: Load the dishwasher
+    means: Put the dirty dishes in the dishwasher and start it.
+    min_age: 8
+    points: 2
+
+  - id: hand_wash
+    name: Wash up by hand
+    means: Wash what does not go in the dishwasher.
+    min_age: 10
+    levels:
+      - name: small
+        points: 1
+        means: A few items - a knife, a board, a couple of glasses.
+      - name: big
+        points: 3
+        means: Pots, pans, baking trays.
+
+  - id: table_set
+    name: Set the table
+    means: Lay the table for a family meal.
+    min_age: 8
+    points: 1
+
+  - id: meal
+    name: Prepare breakfast or supper
+    means: Prepare breakfast, supper or a snack for other people.
+    min_age: 8
+    follow_up: What did you make?
+    levels:
+      - name: simple
+        points: 2
+        means: Nothing cooked, few steps - cereal, sandwiches, toast with spreads, yoghurt with fruit, cut vegetables.
+      - name: medium
+        points: 4
+        means: One thing cooked on the stove, or several parts put together - scrambled eggs, omelette, porridge, toasties, pancakes from a mix, a salad that needed chopping.
+      - name: complex
+        points: 6
+        means: Cooked from scratch with several components or the oven - pancakes from scratch, frittata, pasta with a sauce, a full cooked supper for the family.
+
+  - id: meal_cleanup
+    name: Clean up after a meal
+    means: Clean up after breakfast, supper or a snack.
+    min_age: 8
+    follow_up: Cleaning up after what?
+    levels:
+      - name: light
+        points: 2
+        means: After a cold meal or a snack - clear the table and wipe it.
+      - name: normal
+        points: 3
+        means: After a family breakfast or supper - clear, wipe, put the food away, sweep under the table.
+      - name: heavy
+        points: 5
+        means: After a cooked meal - everything in normal, plus pans, the stove top and the counters.
+
+  - id: shopping_unpack
+    name: Unpack the shopping
+    means: Unpack the shopping bags and put everything away.
+    min_age: 8
+    points: 1
+
+  # --- Laundry ---------------------------------------------------------------------------------
+  # Sorting and folding take real judgement (colours, fabrics, whose is whose) and a lot longer
+  # than unloading the dishwasher, so they score well above it.
+
+  - id: laundry_sort
+    name: Sort the laundry
+    means: Sort dirty laundry by colour and fabric into the right baskets, emptying pockets.
+    min_age: 8
+    levels:
+      - name: one basket
+        points: 3
+        means: One basket or one person's laundry.
+      - name: everything
+        points: 5
+        means: The whole family's laundry, or several baskets.
+
+  - id: laundry_fold
+    name: Fold the laundry
+    means: Fold clean laundry and put it away or into each person's pile.
+    min_age: 8
+    levels:
+      - name: one basket
+        points: 3
+        means: One basket, or the towels.
+      - name: everything
+        points: 5
+        means: The whole family's clean laundry.
+
+  - id: laundry_hang
+    name: Hang up the washing
+    means: Hang a washed load on the dryer or the line.
+    min_age: 10
+    points: 2
+
+  - id: laundry_run
+    name: Start the washing machine
+    means: Load the washing machine, pick the programme, add detergent and start it.
+    min_age: 12
+    points: 1
+
+  # --- Rest of the house -----------------------------------------------------------------------
+
+  - id: vacuum
+    name: Vacuum
+    means: Vacuum the floors.
+    min_age: 8
+    levels:
+      - name: one room
+        points: 2
+        means: One room.
+      - name: a whole floor
+        points: 4
+        means: A whole floor of the house, or several rooms.
+
+  - id: bins
+    name: Take out the bins
+    means: Take out the rubbish or the recycling.
+    min_age: 10
+    points: 1
+
+  - id: bathroom_sink
+    name: Clean the bathroom sink
+    means: Clean the bathroom sink, tap and mirror.
+    min_age: 10
+    points: 2
+
+  - id: bathroom_full
+    name: Clean the bathroom
+    means: Clean the whole bathroom - toilet, shower or bath, sink, floor.
+    min_age: 12
+    points: 4
+
+  - id: pet_or_plants
+    name: Pet or plants
+    means: Feed the pet or water the plants.
+    min_age: 8
+    points: 1
+
+  # --- Anything else ---------------------------------------------------------------------------
+  # Used when a report matches nothing above. Always flagged for the reviewing parent.
+
+  - id: other
+    name: Something else
+    means: Any household chore not listed above.
+    min_age: null
+    levels:
+      - name: quick
+        points: 1
+        means: A few minutes.
+      - name: some effort
+        points: 2
+        means: About ten minutes.
+      - name: big job
+        points: 4
+        means: Twenty minutes or more.
+
+# --- Not decided yet (plan, named preconditions) -----------------------------------------------------
+# Chores done for yourself - your own breakfast, your own room, your own clothes put away. The plan
+# recommends they do not count, or 1 point at most. If you decide they count, add them above, e.g.:
+#
+#  - id: own_room
+#    name: Tidy your own room
+#    means: Tidy your own room or your own things.
+#    min_age: 8
+#    points: 1

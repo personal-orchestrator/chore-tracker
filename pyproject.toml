@@ -1,0 +1,37 @@
+[project]
+name = "chore-tracker"
+version = "0.1.0"
+description = "Chore tracker for the girls, reported through an Alexa skill"
+requires-python = ">=3.12"
+dependencies = [
+    "certifi>=2026.11.20",
+    "cryptography>=51.0.1",
+    "fastapi>=0.165.2",
+    "langchain-core>=1.9.2",
+    "langchain-groq>=1.2.1",
+    "pydantic-settings>=2.16.4",
+    "pyyaml>=6.0.4",
+    "uvicorn>=0.55.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = "."
+addopts = "-m 'not eval'"
+markers = ["eval: runs against the real Groq model (real API calls, GROQ_API_KEY needed)"]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "python-dotenv>=1.2.4",
+    "ruff>=0.17.6",
+    "types-pyyaml>=6.0.12.20261206",
+]
+
+[tool.mypy]
+plugins = ["pydantic.mypy"]
+files = ["app", "tests"]
+
+[tool.ruff]
+line-length = 120
