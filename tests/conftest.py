@@ -171,9 +171,21 @@ class FakeLLM:
 
 
 def chore(
-    kids: list[str], chore: str, detail: str = "", level: int | None = None, unknown: list[str] | None = None
+    kids: list[str],
+    chore: str,
+    detail: str = "",
+    level: int | None = None,
+    unknown: list[str] | None = None,
+    speaker: bool = False,
 ) -> dict[str, Any]:
-    return {"kids": kids, "chore": chore, "detail": detail, "level": level, "unknown_names": unknown or []}
+    return {
+        "kids": kids,
+        "chore": chore,
+        "detail": detail,
+        "level": level,
+        "unknown_names": unknown or [],
+        "speaker": speaker,
+    }
 
 
 @pytest.fixture

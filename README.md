@@ -13,8 +13,10 @@ The girls report the chores they did to an Alexa custom skill; this service reco
 A report ("Zosia made scrambled eggs") goes through `app/conversation.py`, which knows nothing about Alexa
 (`app/alexa.py` is the adapter): the girls' names are swapped for "Girl A/B/C" (`app/kids.py`), one Groq call
 extracts the chores (`app/extraction.py`), code applies the level rules and the catalogue's points, and the
-entries go into SQLite (`app/store.py`, table `entries`). A missing name is asked for (twice at most), and a missing meal or
-cleanup detail once; "that's wrong" marks the last report `undone`. Conversation state is in memory, per Alexa session.
+entries go into SQLite (`app/store.py`, table `entries`). "I" is the speaker: her name is asked for (twice at most)
+unless the conversation already knows it. A name that is not one of the girls drops the report and asks her to say it
+again with the names. A missing meal or cleanup detail is asked once, and after the last answer a second Groq call
+reads the report again with the answers. "that's wrong" marks the last report `undone`. Conversation state is in memory, per Alexa session.
 
 Amazon's `ask-sdk-webservice-support` verifier was the first choice; it does not import on current OpenSSL
 (its `oscrypto` dependency fails to detect the libcrypto version), so the checks are written with
@@ -28,7 +30,7 @@ Environment variables (or `.env`, gitignored):
 |---|---|
 | `ALEXA_SKILL_ID` | required; requests for any other skill are rejected |
 | `GROQ_API_KEY` | required |
-| `GROQ_MODEL` | default `llama-3.3-70b-versatile` |
+| `GROQ_MODEL` | default `openai/gpt-oss-120b`, called with low reasoning effort |
 | `KIDS_PATH` | default `/secrets/kids.yaml`, from the Secret |
 | `CATALOGUE_PATH` | default `config/catalogue.yaml` |
 | `DATA_DIR` | default `/data`; holds `chores.db` |

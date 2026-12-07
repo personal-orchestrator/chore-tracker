@@ -9,6 +9,8 @@ from app import extraction
 from tests.conftest import KIDS, FakeLLM, alexa_body, chore, stored
 
 ANYTHING_ELSE = "Anything else? Or say 'that's wrong'."
+WHATS_YOUR_NAME = "What's your name?"
+SAY_THE_NAMES = "Sorry, I didn't catch who did that. Please tell me again, with the names."
 
 
 def speech(response) -> str:
@@ -81,7 +83,7 @@ def test_a_meal_without_detail_asks_what_she_made_and_scores_the_answer_with_a_s
     assert speech(question) == "What did you make?"
     assert elicited_slot(question) == "report"
     second_prompt = llm.prompts[1]
-    assert 'Girl A made breakfast\nAsked "What did you make?", she answered: pancakes from scratch' in second_prompt
+    assert 'Girl A made breakfast\nAsked "What did you make?", the answer was: pancakes from scratch' in second_prompt
     assert "Zosia" not in second_prompt
     [entry] = stored(db_path)
     assert (entry["kid"], entry["level"], entry["points"]) == ("Zosia", "complex", 6)
@@ -99,7 +101,7 @@ def test_a_detail_still_unclear_after_the_question_is_level_1(say, llm: FakeLLM,
     assert (entry["level"], entry["points"]) == ("light", 2)
 
 
-def test_no_name_asks_who_did_it_and_the_answer_completes_the_entry_without_another_llm_call(
+def test_no_name_asks_hers_and_the_answer_completes_the_entry_without_another_llm_call(
     say, llm: FakeLLM, db_path: Path
 ):
     llm.reply(chore([], "dishwasher_unload"))
@@ -107,7 +109,7 @@ def test_no_name_asks_who_did_it_and_the_answer_completes_the_entry_without_anot
     question = say("I unloaded the dishwasher")
     say(kid="Kasha")
 
-    assert speech(question) == "Who did that?"
+    assert speech(question) == WHATS_YOUR_NAME
     assert elicited_slot(question) == "kid"
     assert len(llm.prompts) == 1
     assert [(e["kid"], e["chore"]) for e in stored(db_path)] == [("Kasia", "dishwasher_unload")]
@@ -117,7 +119,7 @@ def test_the_name_is_asked_before_the_detail(say, llm: FakeLLM, db_path: Path):
     llm.reply(chore([], "meal"))
     llm.reply(chore([], "meal", "toast", 1))
 
-    assert speech(say("I made breakfast")) == "Who did that?"
+    assert speech(say("I made breakfast")) == WHATS_YOUR_NAME
     assert speech(say(kid="Ania")) == "What did you make?"
     say("toast")
 
@@ -132,7 +134,7 @@ def test_a_name_that_does_not_resolve_is_asked_once_more_then_nothing_is_stored(
     again = say(kid="Susie")
     given_up = say(kid="Susie")
 
-    assert speech(again) == "Who did that?"
+    assert speech(again) == "Sorry, I didn't catch your name. What's your name?"
     assert speech(given_up) == "Sorry, I didn't catch the name. Ask a parent to add it."
     assert given_up["shouldEndSession"] is True
     assert stored(db_path) == []
@@ -246,25 +248,57 @@ def test_the_conversation_is_forgotten_when_the_session_ends(say, llm: FakeLLM, 
     assert tracker.conversations == {}
 
 
-def test_an_unknown_name_is_asked_about_even_when_a_girl_was_named_before(say, llm: FakeLLM, db_path: Path):
+@pytest.mark.parametrize(
+    "extracted",
+    [
+        chore([], "dishwasher_unload", unknown=["Susie"]),
+        chore(["Girl A"], "dishwasher_unload", unknown=["Susie"]),
+        chore(["Susie"], "dishwasher_unload"),  # a misheard name the model left in kids
+    ],
+)
+def test_an_unrecognised_name_drops_the_report_and_asks_for_it_again(say, llm: FakeLLM, db_path: Path, extracted):
     llm.reply(chore(["Girl C"], "table_set"))
-    llm.reply(chore([], "dishwasher_unload", unknown=["Susie"]))
+    llm.reply(extracted)
     say("Kasia set the table")
 
-    question = say("Susie unloaded the dishwasher")
-    say(kid="Ania")
+    response = say("Zosia and Susie unloaded the dishwasher")
 
-    assert speech(question) == "Who did that?"
-    assert [e["kid"] for e in stored(db_path)] == ["Kasia", "Ania"]
+    assert speech(response) == SAY_THE_NAMES
+    assert response["shouldEndSession"] is False
+    assert [e["kid"] for e in stored(db_path)] == ["Kasia"]
 
 
-def test_an_unknown_sister_in_a_shared_chore_is_asked_about_and_the_points_split(say, llm: FakeLLM, db_path: Path):
-    llm.reply(chore(["Girl A"], "dishwasher_unload", unknown=["Susie"]))
+def test_a_girl_and_i_is_split_with_the_speaker_known_in_the_conversation(say, llm: FakeLLM, db_path: Path):
+    llm.reply(chore(["Girl C"], "table_set"))
+    llm.reply(chore(["Girl A"], "dishwasher_unload", speaker=True))
+    say("Kasia set the table")
 
-    assert speech(say("Zosia and Susie unloaded the dishwasher")) == "Who did that?"
+    say("Zosia and I unloaded the dishwasher")
+
+    assert [(e["kid"], e["points"]) for e in stored(db_path)][1:] == [("Zosia", 1), ("Kasia", 1)]
+
+
+def test_a_girl_and_i_asks_the_speakers_name_and_splits(say, llm: FakeLLM, db_path: Path):
+    llm.reply(chore(["Girl A"], "dishwasher_unload", speaker=True))
+
+    assert speech(say("Zosia and I unloaded the dishwasher")) == WHATS_YOUR_NAME
     say(kid="Kasia")
 
     assert [(e["kid"], e["points"]) for e in stored(db_path)] == [("Zosia", 1), ("Kasia", 1)]
+
+
+def test_the_name_she_gave_stays_hers_after_a_report_about_her_sister(say, llm: FakeLLM, db_path: Path):
+    llm.reply(chore([], "dishwasher_unload"))
+    llm.reply(chore(["Girl A"], "table_set"))
+    llm.reply(chore([], "pet_or_plants"))
+    say("I unloaded the dishwasher")
+    say(kid="Kasia")
+
+    say("Zosia set the table")
+    response = say("I fed the cat")
+
+    assert speech(response).startswith("Got it. Kasia")
+    assert [e["kid"] for e in stored(db_path)] == ["Kasia", "Zosia", "Kasia"]
 
 
 def test_a_girl_named_twice_in_one_chore_gets_one_entry(say, llm: FakeLLM, db_path: Path):
@@ -278,7 +312,7 @@ def test_a_girl_named_twice_in_one_chore_gets_one_entry(say, llm: FakeLLM, db_pa
 def test_kids_null_from_the_model_means_nobody_was_named(say, llm: FakeLLM):
     llm.replies.append('{"entries": [{"kids": null, "chore": "dishwasher_unload", "detail": "", "level": null}]}')
 
-    assert speech(say("I unloaded the dishwasher")) == "Who did that?"
+    assert speech(say("I unloaded the dishwasher")) == WHATS_YOUR_NAME
 
 
 def test_the_name_alexa_resolved_is_used_over_what_it_heard(say, llm: FakeLLM, db_path: Path):
@@ -310,7 +344,7 @@ def test_after_thats_wrong_the_name_is_asked_again(say, llm: FakeLLM):
     say("Kasia set the table")
     say(intent="UndoIntent")
 
-    assert speech(say("I set the table")) == "Who did that?"
+    assert speech(say("I set the table")) == WHATS_YOUR_NAME
 
 
 def test_a_session_the_skill_ends_itself_is_forgotten(say, llm: FakeLLM, tracker):
@@ -361,55 +395,22 @@ def test_a_chore_mentioned_only_in_the_answer_is_stored_too(say, llm: FakeLLM, d
     llm.reply(chore(["Girl A"], "meal", "toast", 1), chore([], "dishwasher_load"))
 
     say("Zosia made breakfast")
-    # A name counts as known in the conversation once a report is stored, so this "I" is asked about
-    assert speech(say("toast, and I loaded the dishwasher")) == "Who did that?"
+    # The speaker is known once a report is stored, so this "I" is asked about
+    assert speech(say("toast, and I loaded the dishwasher")) == WHATS_YOUR_NAME
     say(kid="Zosia")
 
     assert [(e["kid"], e["chore"]) for e in stored(db_path)] == [("Zosia", "meal"), ("Zosia", "dishwasher_load")]
 
 
-def test_the_name_given_is_kept_when_the_detail_answer_is_read_again(say, llm: FakeLLM, db_path: Path):
-    llm.reply(chore([], "meal", unknown=["Susie"]))
-    llm.reply(chore([], "meal", "toast", 1, unknown=["Susie"]))
-
-    assert speech(say("Susie made breakfast")) == "Who did that?"
-    assert speech(say(kid="Ania")) == "What did you make?"
-    say("toast")
-
-    assert [(e["kid"], e["level"]) for e in stored(db_path)] == [("Ania", "simple")]
-
-
-def test_a_misheard_name_in_kids_is_asked_about_not_given_to_the_girl_named_before(say, llm: FakeLLM, db_path: Path):
-    llm.reply(chore(["Girl C"], "table_set"))
-    llm.reply(chore(["Susie"], "dishwasher_unload"))
-    say("Kasia set the table")
-
-    assert speech(say("Susie unloaded the dishwasher")) == "Who did that?"
-
-
-def test_after_a_second_reading_a_chore_naming_nobody_stays_the_speakers(say, llm: FakeLLM, db_path: Path):
-    llm.reply(chore(["Girl C"], "table_set"))
-    llm.reply(chore([], "meal", unknown=["Susie"]), chore([], "pet_or_plants"))
-    llm.reply(chore([], "meal", "toast", 1, unknown=["Susie"]), chore([], "pet_or_plants"))
-    say("Kasia set the table")
-
-    say("Susie made breakfast and I fed the cat")
-    say(kid="Ania")
-    say("toast")
-
-    assert [(e["kid"], e["chore"]) for e in stored(db_path)][1:] == [("Ania", "meal"), ("Kasia", "pet_or_plants")]
-
-
-def test_a_new_unknown_name_in_the_detail_answer_is_asked_about(say, llm: FakeLLM, db_path: Path):
+def test_an_unrecognised_name_in_the_detail_answer_drops_the_report(say, llm: FakeLLM, db_path: Path):
     llm.reply(chore([], "meal"))
     llm.reply(chore([], "meal", "toast", 1), chore([], "table_set", unknown=["Susie"]))
 
     say("I made breakfast")
     say(kid="Ania")
-    assert speech(say("toast, and Susie set the table")) == "Who did that?"
-    say(kid="Kasia")
 
-    assert [(e["kid"], e["chore"]) for e in stored(db_path)] == [("Ania", "meal"), ("Kasia", "table_set")]
+    assert speech(say("toast, and Susie set the table")) == SAY_THE_NAMES
+    assert stored(db_path) == []
 
 
 def test_null_detail_from_the_model_means_not_said(say, llm: FakeLLM, db_path: Path):
@@ -442,13 +443,16 @@ def test_an_empty_second_reading_keeps_the_first_readings_extraction(say, llm: F
     assert '"chore":"meal"' in entry["extraction_json"]
 
 
-def test_a_meal_and_a_cleanup_without_detail_each_get_their_question(say, llm: FakeLLM, db_path: Path):
+def test_a_meal_and_a_cleanup_without_detail_get_both_questions_then_one_second_reading(
+    say, llm: FakeLLM, db_path: Path
+):
     llm.reply(chore(["Girl A"], "meal"), chore(["Girl A"], "meal_cleanup"))
-    llm.reply(chore(["Girl A"], "meal", "pasta", 3), chore(["Girl A"], "meal_cleanup"))
     llm.reply(chore(["Girl A"], "meal", "pasta", 3), chore(["Girl A"], "meal_cleanup", "after pasta", 3))
 
     assert speech(say("Zosia made supper and cleaned up")) == "What did you make?"
     assert speech(say("pasta with sauce")) == "Cleaning up after what?"
     say("after the pasta")
 
+    assert len(llm.prompts) == 2
+    assert 'the answer was: pasta with sauce\nAsked "Cleaning up after what?", the answer was: after' in llm.prompts[1]
     assert [(e["chore"], e["points"]) for e in stored(db_path)] == [("meal", 6), ("meal_cleanup", 5)]

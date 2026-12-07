@@ -26,7 +26,13 @@ logger = logging.getLogger(__name__)
 def build_tracker() -> ChoreTracker:
     catalogue = load_catalogue(settings.catalogue_path)
     kids = load_kids(settings.kids_path)
-    llm = ChatGroq(api_key=settings.groq_api_key, model_name=settings.groq_model, temperature=0, max_retries=0)
+    llm = ChatGroq(
+        api_key=settings.groq_api_key,
+        model_name=settings.groq_model,
+        temperature=0,
+        reasoning_effort="low",  # gpt-oss reasons before answering; low keeps it inside Alexa's 8 seconds
+        max_retries=0,
+    )
     store = EntryStore(settings.data_dir / "chores.db")
     return ChoreTracker(catalogue, kids, Extractor(llm, catalogue, kids.placeholders), store)
 

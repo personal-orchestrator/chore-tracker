@@ -7,7 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     alexa_skill_id: str
     groq_api_key: SecretStr
-    groq_model: str = "llama-3.3-70b-versatile"
+    groq_model: str = "openai/gpt-oss-120b"
     catalogue_path: Path = Path("config/catalogue.yaml")
     kids_path: Path = Path("/secrets/kids.yaml")  # names and birth dates: from the Secret, never from git
     data_dir: Path = Path("/data")

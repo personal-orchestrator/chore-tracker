@@ -7,7 +7,7 @@
           "name": "ReportIntent",
           "slots": [
             {"name": "report", "type": "AMAZON.SearchQuery", "samples": ["I {report}", "I made {report}", "after {report}"]},
-            {"name": "kid", "type": "KID_NAME", "samples": ["{kid}", "it was {kid}", "{kid} did"]}
+            {"name": "kid", "type": "KID_NAME", "samples": ["{kid}", "I'm {kid}", "my name is {kid}", "it's {kid}"]}
           ],
           "samples": ["that {report}", "report {report}", "I {report}", "we {report}"]
         },

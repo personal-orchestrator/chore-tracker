@@ -19,6 +19,7 @@ SELF = "self"
 
 class ExtractedChore(BaseModel):
     kids: list[str] = Field(default=[], description="Placeholders of the girls who did it, all if done together")
+    speaker: bool = Field(default=False, description="Whether the speaker did it too")
     unknown_names: list[str] = Field(default=[], description="Who else did it, in the report's words")
     chore: str = Field(description="The chore id")
     detail: str = Field(default="", description="What exactly she did, in her words, e.g. 'scrambled eggs'")
@@ -40,14 +41,15 @@ class ExtractionError(Exception):
 
 SYSTEM_PROMPT = """You turn a child's spoken report about household chores into structured data.
 
-The girls are called {girls}. Put the placeholder of the girl who did a chore in "kids". If several girls did one
-chore together, put all of them in that one entry. If only the speaker did it ("I") or the report names nobody,
-leave "kids" and "unknown_names" empty. Any other child who did it and is not a placeholder - a name you do not
-know, "my sister", "she" - goes in "unknown_names" in the report's words; so does "I" when the speaker did it
-together with a named girl ("Girl A and I"). Leave out adults who helped.
+The girls are called {girls}. Put the placeholder of each girl who did a chore in "kids"; "she" or "her" that
+points back to a girl named in the report is that girl. If several girls did one chore together, put all of them in
+that one entry. Set "speaker" to true if the speaker did it ("I", "me", "we"), alone or with others, or if the report
+names nobody. Anyone else who did it and is not a placeholder - a name you do not know, "my sister" - goes in
+"unknown_names" in the report's words. Never put "I", "me" or "she" in "unknown_names". Leave out adults who helped.
 
 Chores, by id. Use the id whose description fits. If none fits, use "{other}". If she did something only for herself
-(her own breakfast, her own room, her own clothes) and no chore below fits it, use "{self_chore}".
+(her own breakfast, her own room, her own clothes), use "{self_chore}", unless a chore below is described as being for
+her own things.
 {chores}
 
 For a chore with levels, set "level" to the number of the level whose description matches what she said. If she did
