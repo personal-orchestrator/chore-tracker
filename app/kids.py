@@ -4,21 +4,24 @@ from pathlib import Path
 from string import ascii_uppercase
 
 import yaml
-from pydantic import BaseModel, TypeAdapter
+from pydantic import BaseModel, PositiveInt, TypeAdapter
 
 
 class Kid(BaseModel):
     name: str
     born: date
     aliases: list[str] = []  # nicknames, and the spellings Alexa produces for her name
+    weekly_goals: dict[date, PositiveInt]  # from the week starting on or after each date (plan: Goals)
 
 
 class Kids:
     """The girls' names, and the "Girl A/B/C" placeholders that stand for them in text sent to the LLM."""
 
     def __init__(self, kids: list[Kid]):
-        oldest_first = sorted(kids, key=lambda kid: kid.born)
-        self.name_by_placeholder = {f"Girl {letter}": kid.name for letter, kid in zip(ascii_uppercase, oldest_first)}
+        self.oldest_first = sorted(kids, key=lambda kid: kid.born)
+        self.name_by_placeholder = {
+            f"Girl {letter}": kid.name for letter, kid in zip(ascii_uppercase, self.oldest_first)
+        }
         placeholder_by_name = {name: placeholder for placeholder, name in self.name_by_placeholder.items()}
         self.placeholder_by_spoken = {
             spoken.lower(): placeholder_by_name[kid.name] for kid in kids for spoken in [kid.name, *kid.aliases]

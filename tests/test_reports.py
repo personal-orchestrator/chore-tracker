@@ -140,14 +140,16 @@ def test_a_name_that_does_not_resolve_is_asked_once_more_then_nothing_is_stored(
     assert stored(db_path) == []
 
 
-def test_a_later_report_without_a_name_is_hers(say, llm: FakeLLM, db_path: Path):
+def test_a_report_naming_one_girl_does_not_tell_who_is_speaking(say, llm: FakeLLM, db_path: Path):
+    # A session the routine opened is shared: the next "I" may be her sister
     llm.reply(chore(["Girl C"], "dishwasher_unload"))
     llm.reply(chore([], "table_set"))
-
     say("Kasia unloaded the dishwasher")
-    say("I also set the table")
 
-    assert [e["kid"] for e in stored(db_path)] == ["Kasia", "Kasia"]
+    assert speech(say("I set the table")) == WHATS_YOUR_NAME
+    say(kid="Ania")
+
+    assert [e["kid"] for e in stored(db_path)] == ["Kasia", "Ania"]
 
 
 def test_thats_wrong_undoes_every_entry_of_the_last_report(say, llm: FakeLLM, db_path: Path):
@@ -200,6 +202,26 @@ def test_level_rules_override_the_model(say, llm: FakeLLM, db_path: Path, extrac
 
     [entry] = stored(db_path)
     assert (entry["chore"], entry["level"], entry["points"]) == expected
+
+
+@pytest.mark.parametrize(
+    "extracted, flagged",
+    [
+        (chore(["Girl A"], "other", "washed the car", 1), True),
+        (chore(["Girl A"], "meal", "pasta with a sauce", 3), True),  # 6 points: more than 5
+        (chore(["Girl A", "Girl B"], "meal", "pasta with a sauce", 3), False),  # 3 points each
+        (chore(["Girl A"], "meal_cleanup", "after supper", 3), False),  # 5 points
+        (chore(["Girl A"], "self", "her own room"), False),
+    ],
+)
+def test_an_entry_for_other_or_worth_more_than_5_points_is_flagged(
+    say, llm: FakeLLM, db_path: Path, extracted, flagged
+):
+    llm.reply(extracted)
+
+    say("Zosia did something")
+
+    assert {bool(e["flagged"]) for e in stored(db_path)} == {flagged}
 
 
 @pytest.mark.parametrize("failure", [ValueError("Groq is down"), "this is not JSON"])
@@ -269,9 +291,10 @@ def test_an_unrecognised_name_drops_the_report_and_asks_for_it_again(say, llm: F
 
 
 def test_a_girl_and_i_is_split_with_the_speaker_known_in_the_conversation(say, llm: FakeLLM, db_path: Path):
-    llm.reply(chore(["Girl C"], "table_set"))
+    llm.reply(chore([], "table_set"))
     llm.reply(chore(["Girl A"], "dishwasher_unload", speaker=True))
-    say("Kasia set the table")
+    say("I set the table")
+    say(kid="Kasia")
 
     say("Zosia and I unloaded the dishwasher")
 
@@ -339,9 +362,10 @@ def test_another_intent_during_a_question_drops_it_so_the_next_report_is_new(
 
 
 def test_after_thats_wrong_the_name_is_asked_again(say, llm: FakeLLM):
-    llm.reply(chore(["Girl C"], "table_set"))
     llm.reply(chore([], "table_set"))
-    say("Kasia set the table")
+    llm.reply(chore([], "table_set"))
+    say("I set the table")
+    say(kid="Kasia")
     say(intent="UndoIntent")
 
     assert speech(say("I set the table")) == WHATS_YOUR_NAME
