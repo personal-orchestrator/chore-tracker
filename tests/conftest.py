@@ -23,6 +23,7 @@ from langchain_core.runnables import RunnableLambda
 
 # Before the app imports: settings read the environment when first imported
 os.environ.setdefault("ALEXA_SKILL_ID", "amzn1.ask.skill.test")
+os.environ.setdefault("API_TOKEN", "test-token")
 os.environ.setdefault("GROQ_API_KEY", dotenv_values(".env").get("GROQ_API_KEY") or "not-used-the-llm-is-faked")
 
 from app import alexa_verification
@@ -144,9 +145,9 @@ def trusted_amazon(amazon: AmazonSigner, monkeypatch: pytest.MonkeyPatch) -> Ama
 
 # Invented names, as in the plan; Zosia is the oldest, so she is "Girl A"
 KIDS = [
-    Kid(name="Kasia", born=date(2018, 3, 1), aliases=["Kasha"]),
-    Kid(name="Zosia", born=date(2014, 5, 2), aliases=["Zosienka", "Sosia"]),
-    Kid(name="Ania", born=date(2016, 9, 3), aliases=["Anya"]),
+    Kid(name="Kasia", born=date(2018, 3, 1), aliases=["Kasha"], weekly_goals={date(2026, 12, 13): 20}),
+    Kid(name="Zosia", born=date(2014, 5, 2), aliases=["Zosienka", "Sosia"], weekly_goals={date(2026, 12, 13): 40}),
+    Kid(name="Ania", born=date(2016, 9, 3), aliases=["Anya"], weekly_goals={date(2026, 12, 13): 30}),
 ]
 
 

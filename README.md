@@ -9,6 +9,9 @@ The girls report the chores they did to an Alexa custom skill; this service reco
   before anything else (`app/alexa_verification.py`): the skill id, a timestamp within 150 seconds, and
   Amazon's signature over the body with a certificate chain from `s3.amazonaws.com/echo.api/` that is valid
   for `echo-api.amazon.com` and chains to a root in `certifi`. Anything else gets 400.
+- `GET /standings` — bearer `API_TOKEN`, cluster-internal: each girl's points this week against her goal, the
+  family's month, last week's and last month's verdicts, who's next with a suggested chore, and the entries of the
+  last 48 hours (`app/standings.py`). Weeks run Sunday to Saturday, Europe/Warsaw time.
 
 A report ("Zosia made scrambled eggs") goes through `app/conversation.py`, which knows nothing about Alexa
 (`app/alexa.py` is the adapter): the girls' names are swapped for "Girl A/B/C" (`app/kids.py`), one Groq call
@@ -30,6 +33,7 @@ Environment variables (or `.env`, gitignored):
 |---|---|
 | `ALEXA_SKILL_ID` | required; requests for any other skill are rejected |
 | `GROQ_API_KEY` | required |
+| `API_TOKEN` | required; Home Assistant's bearer token for `/standings` |
 | `GROQ_MODEL` | default `openai/gpt-oss-120b`, called with low reasoning effort |
 | `KIDS_PATH` | default `/secrets/kids.yaml`, from the Secret |
 | `CATALOGUE_PATH` | default `config/catalogue.yaml` |
@@ -42,6 +46,7 @@ Environment variables (or `.env`, gitignored):
 - name: Zosia            # invented example
   born: 2014-05-02       # "Girl A" is the oldest
   aliases: [Zosienka, Sosia]   # nicknames, and the spellings Alexa produces; keep in step with KID_NAME
+  weekly_goals: {2026-12-13: 40}   # points a week from that Sunday; add a dated line to change it
 ```
 
 `config/catalogue.yaml` is the chore catalogue, edited here.
