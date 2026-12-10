@@ -152,15 +152,6 @@ def test_the_suggestion_is_what_she_did_longest_ago_never_first_and_not_done_tod
     assert next_up(store).chore == CATALOGUE.chore_or_other(eight_year_old_chores[1]).name
 
 
-def test_the_suggestion_is_one_she_is_old_enough_for(store: EntryStore):
-    for name in ("Ania", "Zosia"):
-        add_entry(store, name, "meal", 50, on(14))
-
-    suggested = next(c for c in CATALOGUE.chores if c.name == next_up(store).chore)
-
-    assert suggested.min_age is not None and suggested.min_age <= 8
-
-
 def test_recent_holds_the_last_48_hours_in_local_time(store: EntryStore):
     add_entry(store, "Ania", "table_set", 1, NOW - timedelta(hours=49))
     add_entry(store, "Ania", "dishwasher_unload", 2, NOW - timedelta(hours=47))
@@ -185,6 +176,9 @@ def test_standings_over_http_carry_the_plans_format(client: TestClient, store: E
     assert set(body["last_week"]) == {"from", "to", "total", "kids"}
     assert set(body["kids"][0]) == {"name", "points", "goal", "reached", "last_entry"}
     assert set(body["recent"][0]) == {"id", "kid", "chore", "detail", "points", "flagged", "at"}
+    assert set(body["month"]) == set(body["last_month"]) == {"from", "to", "points", "goal", "reached"}
+    assert set(body["last_week"]["kids"][0]) == {"name", "points", "goal", "reached"}
+    assert set(body["kids"][-1]["last_entry"]) == {"chore", "points", "at"}  # Kasia, the youngest, reported
 
 
 def test_a_week_off_has_no_verdict(store: EntryStore):

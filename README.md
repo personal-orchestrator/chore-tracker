@@ -68,7 +68,7 @@ are typed into the console only, never committed.
 
 `python -m app.backup /data/chores.db /data/backup` writes `chores-<date>.db` with `VACUUM INTO` and keeps the
 last 14. Run it nightly at 03:00 (a CronJob on the same hostPath), before the house backup copies that folder.
-**Not scheduled yet:** the CronJob belongs to the `k3s-manifests` app, which is still to be written (Story 1).
+The CronJob is in the `k3s-manifests` app (`apps/chore-tracker`, branch `chore-tracker`).
 
 ## Development
 
