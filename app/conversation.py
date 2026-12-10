@@ -9,9 +9,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Literal
 
-from app.catalogue import Catalogue, Chore
+from app.catalogue import OTHER, Catalogue, Chore
 from app.extraction import SELF, Extraction, ExtractionError, Extractor
 from app.kids import Kids
+from app.standings import Standings, compute
+from app.standings_speech import standings_speech
 from app.store import Entry, EntryStore
 
 logger = logging.getLogger(__name__)
@@ -26,7 +28,9 @@ SAY_THE_NAMES = "Sorry, I didn't catch who did that. Please tell me again, with 
 TRY_AGAIN = "Sorry, I couldn't work that out just now. Please try again in a minute."
 TAKEN_BACK = "OK, I've taken that back. " + ANYTHING_ELSE
 NOTHING_TO_TAKE_BACK = "There's nothing to take back. " + ANYTHING_ELSE
+WHAT_DID_YOU_DO = "Tell me what you did, or say stop."
 MAX_NAME_MISSES = 2
+FLAG_ABOVE_POINTS = 5  # an entry worth more is pushed to the parent at once (plan: Parents' side)
 
 
 @dataclass
@@ -59,7 +63,7 @@ class PendingReport:
 @dataclass
 class Conversation:
     id: str
-    kid: str | None = None  # who is speaking
+    kid: str | None = None  # who is speaking: only ever from her answer to "What's your name?"
     last_report_ids: list[int] = field(default_factory=list)
     pending: PendingReport | None = None
 
@@ -107,6 +111,15 @@ class ChoreTracker:
         """Anything else she says drops a waiting question, so her next report is not taken as its answer."""
         self.conversation(conversation_id).pending = None
         return Reply(HELP, HELP)
+
+    def standings(self, now: datetime) -> Standings:
+        return compute(self.store.counted(), self.kids, self.catalogue, now)
+
+    def standings_reply(self, conversation_id: str, now: datetime) -> Reply:
+        """The session stays open, so she can report next and the Show keeps the screen up."""
+        self.conversation(conversation_id).pending = None  # as in help(): a waiting question is dropped
+        speech = standings_speech(self.standings(now), now)
+        return Reply(f"{speech} {WHAT_DID_YOU_DO}", WHAT_DID_YOU_DO)
 
     def undo(self, conversation_id: str) -> Reply:
         conversation = self.conversation(conversation_id)
@@ -183,9 +196,6 @@ class ChoreTracker:
         entries = [self.entry(conversation, pending, chore, kid) for chore in pending.chores for kid in chore.kids]
         conversation.last_report_ids = self.store.add(entries)
         logger.info(f"Entries {conversation.last_report_ids} stored")
-        kids = {entry.kid for entry in entries}
-        if conversation.kid is None and len(kids) == 1:  # a report about one girl is taken as hers
-            conversation.kid = kids.pop()
         return Reply(f"Got it. {' '.join(map(self.confirmation, entries))} {ANYTHING_ELSE}", ANYTHING_ELSE)
 
     def reported_chores(self, extraction: Extraction) -> list[ReportedChore]:
@@ -209,17 +219,19 @@ class ChoreTracker:
     def entry(self, conversation: Conversation, pending: PendingReport, reported: ReportedChore, kid: str) -> Entry:
         chore = reported.chore
         level = chore.levels[(reported.level or 1) - 1] if chore and chore.levels else None  # unclear: level 1
-        points = level.points if level else chore.points if chore else 0
+        full = level.points if level else chore.points if chore else 0
+        points = round(full / len(reported.kids), 1)  # a chore done together is split: points mean effort
         return Entry(
             created_at=datetime.now(UTC).isoformat(),
             kid=kid,
             chore=chore.id if chore else SELF,
             detail=reported.detail,
             level=level.name if level else None,
-            points=round(points / len(reported.kids), 1),  # a chore done together is split: points mean effort
+            points=points,
             said_text=pending.said,
             extraction_json=pending.extraction_json,
             status="ok" if chore else "self",
+            flagged=chore is not None and (chore.id == OTHER or points > FLAG_ABOVE_POINTS),
             alexa_session_id=conversation.id,
         )
 

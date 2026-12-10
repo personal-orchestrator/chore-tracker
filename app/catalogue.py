@@ -1,7 +1,8 @@
+from datetime import date
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, PositiveInt, model_validator
 
 OTHER = "other"
 
@@ -24,6 +25,7 @@ class Chore(BaseModel):
 
 class Catalogue(BaseModel):
     chores: list[Chore]
+    family_monthly_goals: dict[date, PositiveInt]  # from the month starting on or after each date (plan: Goals)
 
     @model_validator(mode="after")
     def has_other(self) -> "Catalogue":

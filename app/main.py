@@ -1,4 +1,5 @@
 import logging
+import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -6,6 +7,7 @@ from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.concurrency import run_in_threadpool
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from langchain_groq import ChatGroq
 from pydantic import ValidationError
 
@@ -17,6 +19,7 @@ from app.config import settings
 from app.conversation import ChoreTracker
 from app.extraction import Extractor
 from app.kids import load_kids
+from app.standings import Standings
 from app.store import EntryStore
 
 logging.basicConfig(level=settings.log_level.upper(), format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
@@ -76,3 +79,13 @@ async def alexa(
     tracker: Annotated[ChoreTracker, Depends(get_tracker)],
 ) -> dict[str, Any]:
     return await respond(tracker, alexa_request)
+
+
+def bearer_token(credentials: Annotated[HTTPAuthorizationCredentials, Depends(HTTPBearer())]) -> None:
+    if not secrets.compare_digest(credentials.credentials, settings.api_token.get_secret_value()):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Wrong token")
+
+
+@app.get("/standings", dependencies=[Depends(bearer_token)])
+def get_standings(tracker: Annotated[ChoreTracker, Depends(get_tracker)]) -> Standings:
+    return tracker.standings(datetime.now(UTC))

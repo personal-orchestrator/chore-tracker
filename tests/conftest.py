@@ -23,6 +23,7 @@ from langchain_core.runnables import RunnableLambda
 
 # Before the app imports: settings read the environment when first imported
 os.environ.setdefault("ALEXA_SKILL_ID", "amzn1.ask.skill.test")
+os.environ.setdefault("API_TOKEN", "test-token")
 os.environ.setdefault("GROQ_API_KEY", dotenv_values(".env").get("GROQ_API_KEY") or "not-used-the-llm-is-faked")
 
 from app import alexa_verification
@@ -33,7 +34,7 @@ from app.conversation import ChoreTracker
 from app.extraction import Extractor
 from app.kids import Kid, Kids
 from app.main import app, get_tracker, verified_alexa_request
-from app.store import EntryStore
+from app.store import Entry, EntryStore
 
 CERT_CHAIN_URL = "https://s3.amazonaws.com/echo.api/echo-api-cert.pem"
 
@@ -44,6 +45,7 @@ def alexa_body(
     session_id: str = "session-1",
     skill_id: str | None = None,
     timestamp: datetime | None = None,
+    screen: bool = False,
 ) -> bytes:
     request: dict[str, Any] = {
         "type": "IntentRequest" if intent else "LaunchRequest",
@@ -58,10 +60,11 @@ def alexa_body(
             "slots": {name: {"name": name, **slot} for name, slot in (slots or {}).items()},
         }
     application = {"applicationId": skill_id or settings.alexa_skill_id}
+    interfaces = {"Alexa.Presentation.APL": {"runtime": {"maxVersion": "2023.2"}}} if screen else {}
     envelope = {
         "version": "1.0",
         "session": {"new": False, "sessionId": session_id, "application": application},
-        "context": {"System": {"application": application}},
+        "context": {"System": {"application": application, "device": {"supportedInterfaces": interfaces}}},
         "request": request,
     }
     return json.dumps(envelope).encode()
@@ -144,9 +147,9 @@ def trusted_amazon(amazon: AmazonSigner, monkeypatch: pytest.MonkeyPatch) -> Ama
 
 # Invented names, as in the plan; Zosia is the oldest, so she is "Girl A"
 KIDS = [
-    Kid(name="Kasia", born=date(2018, 3, 1), aliases=["Kasha"]),
-    Kid(name="Zosia", born=date(2014, 5, 2), aliases=["Zosienka", "Sosia"]),
-    Kid(name="Ania", born=date(2016, 9, 3), aliases=["Anya"]),
+    Kid(name="Kasia", born=date(2018, 3, 1), aliases=["Kasha"], weekly_goals={date(2026, 12, 13): 20}),
+    Kid(name="Zosia", born=date(2014, 5, 2), aliases=["Zosienka", "Sosia"], weekly_goals={date(2026, 12, 13): 40}),
+    Kid(name="Ania", born=date(2016, 9, 3), aliases=["Anya"], weekly_goals={date(2026, 12, 13): 30}),
 ]
 
 
@@ -210,6 +213,26 @@ def tracker(llm: FakeLLM, db_path: Path):
     app.dependency_overrides.pop(get_tracker)
 
 
+def add_entry(
+    store: EntryStore, kid: str, chore: str, points: float, at: datetime | None = None, status: str = "ok"
+) -> None:
+    """An entry as reports leave it, for tests about what is done with entries."""
+    entry = Entry(
+        created_at=(at or datetime.now(UTC)).astimezone(UTC).isoformat(),
+        kid=kid,
+        chore=chore,
+        detail="",
+        level=None,
+        points=points,
+        said_text="",
+        extraction_json="{}",
+        status=status,
+        flagged=False,
+        alexa_session_id="s",
+    )
+    store.add([entry])
+
+
 def stored(db_path: Path) -> list[dict[str, Any]]:
     with closing(sqlite3.connect(db_path)) as conn:
         conn.row_factory = sqlite3.Row
@@ -235,6 +258,7 @@ def say(client: TestClient):
         intent: str | None = "ReportIntent",
         kid: str | None = None,
         kid_resolved_to: str | None = None,
+        screen: bool = False,
     ) -> dict[str, Any]:
         slots: dict[str, dict[str, Any]] = {
             name: {"value": value} for name, value in (("report", report), ("kid", kid)) if value is not None
@@ -242,7 +266,7 @@ def say(client: TestClient):
         if kid_resolved_to:
             match = {"status": {"code": "ER_SUCCESS_MATCH"}, "values": [{"value": {"name": kid_resolved_to}}]}
             slots["kid"]["resolutions"] = {"resolutionsPerAuthority": [match]}
-        response = client.post("/alexa", content=alexa_body(intent=intent, slots=slots))
+        response = client.post("/alexa", content=alexa_body(intent=intent, slots=slots, screen=screen))
         assert response.status_code == 200
         return response.json()["response"]
 

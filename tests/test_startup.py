@@ -9,7 +9,7 @@ from app.main import app
 
 def test_the_app_starts_from_the_catalogue_kids_yaml_and_data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     kids_yaml = tmp_path / "kids.yaml"
-    kids_yaml.write_text("- name: Zosia\n  born: 2014-05-02\n  aliases: [Sosia]\n")
+    kids_yaml.write_text("- name: Zosia\n  born: 2014-05-02\n  aliases: [Sosia]\n  weekly_goals: {2026-12-13: 40}\n")
     monkeypatch.setattr(settings, "kids_path", kids_yaml)
     monkeypatch.setattr(settings, "data_dir", tmp_path)
 
