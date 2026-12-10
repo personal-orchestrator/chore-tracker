@@ -1,9 +1,9 @@
 """What Alexa says about the standings: built from templates, never by the LLM (plan: Goals)."""
 
 import math
-from datetime import date
+from datetime import datetime
 
-from app.standings import KidPoints, Month, Standings
+from app.standings import TIMEZONE, KidPoints, Month, Standings
 
 
 def whole(points: float) -> int:
@@ -11,18 +11,21 @@ def whole(points: float) -> int:
     return math.floor(points)
 
 
-def points(number: float) -> str:
+def points_said(number: float) -> str:
     return f"{whole(number)} point{'' if whole(number) == 1 else 's'}"
+
+
+def score(number: float, goal: int | None) -> str:
+    """Points of her goal; points alone where no goal is in force."""
+    return points_said(number) if goal is None else f"{whole(number)} of {goal}"
 
 
 def names(kids: list[str]) -> str:
     return kids[0] if len(kids) == 1 else f"{', '.join(kids[:-1])} and {kids[-1]}"
 
 
-def has(kid: KidPoints) -> str:
-    if kid.goal is None:
-        return f"{kid.name} has {points(kid.points)}."
-    return f"{kid.name} has {whole(kid.points)} of {kid.goal}{', goal reached!' if kid.reached else '.'}"
+def kid_sentence(kid: KidPoints) -> str:
+    return f"{kid.name} has {score(kid.points, kid.goal)}{', goal reached!' if kid.reached else '.'}"
 
 
 def week_verdict(kids: list[KidPoints]) -> str:
@@ -45,21 +48,20 @@ def month_verdict(month: Month) -> str:
     return f"In {month.start:%B} the family did {whole(month.points)} of {month.goal}. {result}"
 
 
-def standings_speech(standings: Standings, today: date) -> str:
+def standings_speech(standings: Standings, now: datetime) -> str:
     """On the first day of the week, the rewards are talked over: last week's verdict comes first, and last month's
     when the month ended during that week."""
     parts = []
-    if today == standings.week.start:
+    if now.astimezone(TIMEZONE).date() == standings.week.start:
         parts.append(week_verdict(standings.last_week.kids))
         if standings.last_month.end >= standings.last_week.start:
             parts.append(month_verdict(standings.last_month))
-    parts.extend(has(kid) for kid in standings.kids)
-    month = standings.month
-    family = points(month.points) if month.goal is None else f"{whole(month.points)} of {month.goal}"
-    parts.append(f"The family has {family} this month.")
+    parts.extend(kid_sentence(kid) for kid in standings.kids)
+    parts.append(f"The family has {score(standings.month.points, standings.month.goal)} this month.")
     if standings.next:
         chore = standings.next.chore
-        parts.append(f"Next up: {standings.next.kid}{f', {chore[0].lower()}{chore[1:]}' if chore else ''}.")
+        suggestion = f", {chore[0].lower()}{chore[1:]}" if chore else ""
+        parts.append(f"Next up: {standings.next.kid}{suggestion}.")
     elif all(kid.reached for kid in standings.kids):
         parts.append("You've all reached your goals!")
     return " ".join(part for part in parts if part)

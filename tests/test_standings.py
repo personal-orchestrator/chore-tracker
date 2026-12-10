@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from app.catalogue import load_catalogue
 from app.conversation import WHAT_DID_YOU_DO
 from app.kids import Kid, Kids
-from app.standings import TIMEZONE, Next, Standings, compute
+from app.standings import TIMEZONE, KidPoints, Next, Standings, compute
 from app.standings_speech import standings_speech
 from app.store import Entry, EntryStore
 from tests.conftest import KIDS, FakeLLM, chore
@@ -25,7 +25,19 @@ def store(db_path: Path) -> EntryStore:
 
 
 def add(store: EntryStore, kid: str, chore: str, points: float, at: datetime, status: str = "ok") -> None:
-    entry = Entry(at.astimezone(UTC).isoformat(), kid, chore, "", None, points, "", "{}", status, False, "s")
+    entry = Entry(
+        created_at=at.astimezone(UTC).isoformat(),
+        kid=kid,
+        chore=chore,
+        detail="",
+        level=None,
+        points=points,
+        said_text="",
+        extraction_json="{}",
+        status=status,
+        flagged=False,
+        alexa_session_id="s",
+    )
     store.add([entry])
 
 
@@ -43,8 +55,8 @@ def on(day: int, hour: int = 12, minute: int = 0) -> datetime:
     return datetime(2026, 12, day, hour, minute, tzinfo=TIMEZONE)
 
 
-def kid(result: Standings, name: str):
-    return next(k for k in result.kids if k.name == name)
+def named[K: KidPoints](kids: list[K], name: str) -> K:
+    return next(k for k in kids if k.name == name)
 
 
 def test_points_count_against_her_goal_this_week_only(store: EntryStore):
@@ -52,7 +64,7 @@ def test_points_count_against_her_goal_this_week_only(store: EntryStore):
     add(store, "Kasia", "dishwasher_unload", 2, on(13, 0, 10))  # Sunday: this week
     add(store, "Kasia", "dishwasher_unload", 18, on(15))
 
-    kasia = kid(standings_at(store), "Kasia")
+    kasia = named(standings_at(store).kids, "Kasia")
 
     assert (kasia.points, kasia.goal, kasia.reached) == (20, 20, True)
 
@@ -63,8 +75,8 @@ def test_rejected_undone_and_self_entries_do_not_count(store: EntryStore):
 
     result = standings_at(store)
 
-    assert kid(result, "Kasia").points == 0
-    assert kid(result, "Kasia").last_entry is None
+    assert named(result.kids, "Kasia").points == 0
+    assert named(result.kids, "Kasia").last_entry is None
     assert result.recent == []
 
 
@@ -74,11 +86,11 @@ def test_last_weeks_verdict_uses_the_goal_in_force_then(store: EntryStore):
 
     result = standings_at(store, on(21), kids)  # Monday of the next week, after the goal changed
 
-    zosia = next(k for k in result.last_week.kids if k.name == "Zosia")
+    zosia = named(result.last_week.kids, "Zosia")
     assert (result.last_week.start, result.last_week.end) == (date(2026, 12, 13), date(2026, 12, 19))
     assert (zosia.points, zosia.goal, zosia.reached) == (40, 40, True)
     assert result.last_week.total == 40
-    assert kid(result, "Zosia").goal == 50
+    assert named(result.kids, "Zosia").goal == 50
 
 
 def test_a_week_before_the_first_goal_has_no_verdict(store: EntryStore):
@@ -86,7 +98,7 @@ def test_a_week_before_the_first_goal_has_no_verdict(store: EntryStore):
 
     result = standings_at(store, on(14))
 
-    ania = next(k for k in result.last_week.kids if k.name == "Ania")
+    ania = named(result.last_week.kids, "Ania")
     assert (ania.points, ania.goal, ania.reached) == (1, None, None)
 
 
@@ -109,7 +121,9 @@ def test_the_familys_month_and_last_month(store: EntryStore):
 
 
 def test_december_is_shown_without_a_family_goal(store: EntryStore):
-    assert (standings_at(store).month.goal, standings_at(store).month.reached) == (None, None)
+    december = standings_at(store).month
+
+    assert (december.goal, december.reached) == (None, None)
 
 
 def test_whos_next_is_the_lowest_progress_below_her_goal(store: EntryStore):
@@ -128,6 +142,11 @@ def test_a_tie_goes_to_the_oldest_last_entry_then_to_the_older_girl(store: Entry
 
     add(store, "Zosia", "table_set", 1, on(3))
     assert next_up(store, on(13, 8)).kid == "Kasia"
+
+
+def test_with_no_entries_at_all_the_tie_goes_to_the_oldest_girl(store: EntryStore):
+    # The first morning, Sunday 2026-12-13, once chores.db is new
+    assert next_up(store, on(13, 8)).kid == "Zosia"
 
 
 def test_nobody_is_next_when_all_three_reached_their_goals(store: EntryStore):
@@ -192,11 +211,11 @@ def test_a_week_off_has_no_verdict(store: EntryStore):
     result = standings_at(store, on(27, 19), kids)
 
     assert {(k.goal, k.reached) for k in result.last_week.kids} == {(None, None)}
-    assert standings_speech(result, date(2026, 12, 27)).startswith("Zosia has 0 of 20.")
+    assert standings_speech(result, on(27, 19)).startswith("Zosia has 0 of 20.")
 
 
 def speech_at(store: EntryStore, now: datetime) -> str:
-    return standings_speech(standings_at(store, now), now.date())
+    return standings_speech(standings_at(store, now), now)
 
 
 def test_on_sunday_the_speech_starts_with_last_weeks_verdict(store: EntryStore):
@@ -241,6 +260,16 @@ def test_points_are_said_rounded_down_and_next_up_with_her_chore(store: EntrySto
     )
 
 
+def test_when_every_chore_she_could_do_was_done_today_only_her_name_is_said(store: EntryStore):
+    for catalogue_chore in CATALOGUE.chores:
+        add(store, "Zosia", catalogue_chore.id, 0.1, on(16, 8))
+    for name, points in (("Ania", 30), ("Zosia", 40)):
+        add(store, name, "meal", points, on(14))
+
+    assert next_up(store) == Next(kid="Kasia", chore=None)
+    assert speech_at(store, NOW).endswith("Next up: Kasia.")
+
+
 def test_when_all_reached_their_goals_nobody_is_next(store: EntryStore):
     for name, points in (("Kasia", 20), ("Ania", 30), ("Zosia", 40)):
         add(store, name, "meal", points, on(14))
@@ -259,11 +288,14 @@ def test_opening_the_skill_says_the_standings_and_keeps_the_session_open(say, st
     assert response["reprompt"]["outputSpeech"]["text"] == WHAT_DID_YOU_DO
 
 
-def test_asking_whos_next_during_a_question_drops_it(say, llm: FakeLLM, tracker):
+def test_asking_whos_next_says_the_standings_and_drops_a_waiting_question(say, llm: FakeLLM, tracker):
     llm.reply(chore([], "table_set"))
     say("I set the table")  # asks her name
 
     response = say(intent="StandingsIntent")
 
+    expected = standings_speech(tracker.standings(datetime.now(UTC)), datetime.now(UTC))
+    assert response["outputSpeech"]["text"] == f"{expected} {WHAT_DID_YOU_DO}"
+    assert "Zosia has" in expected
     assert response["shouldEndSession"] is False
     assert tracker.conversation("session-1").pending is None
