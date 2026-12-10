@@ -133,31 +133,30 @@ def compute(entries: list[CountedEntry], kids: Kids, catalogue: Catalogue, now: 
 
     def standing(kid: Kid) -> KidStanding:
         entry = last_entry(kid)
-        last = None
-        if entry:
-            last = LastEntry(chore=chore_name(entry), points=entry.points, at=entry.at.astimezone(TIMEZONE))
+        last = entry and LastEntry(chore=chore_name(entry), points=entry.points, at=entry.at.astimezone(TIMEZONE))
         return KidStanding(**kid_points(kid, week).model_dump(), last_entry=last)
 
-    def whos_next() -> Next | None:
-        """Lowest progress among those below their goal; ties to the oldest last entry (never first), then the older
-        girl. Her suggestion: the chore she is old enough for and did longest ago, and nobody did today."""
-        behind = []
-        for kid in kids.oldest_first:  # oldest first, so min() gives a remaining tie to the older girl
-            points = kid_points(kid, week)
-            if points.goal is not None and not points.reached:
-                entry = last_entry(kid)
-                behind.append((points.points / points.goal, entry.at if entry else never, kid))
-        if not behind:
-            return None
-        kid = min(behind, key=lambda candidate: candidate[:2])[2]
+    def suggestion(kid: Kid) -> str | None:
+        """The chore she is old enough for and did longest ago (never first), and nobody did today; ties in catalogue
+        order."""
         done_today = {e.chore for e in entries if local_day(e) == today}
         last_done = {e.chore: e.at for e in entries if e.kid == kid.name}
         age = age_on(kid, today)
         suitable = [
             c for c in catalogue.chores if c.min_age is not None and c.min_age <= age and c.id not in done_today
         ]
-        suggestion = min(suitable, key=lambda c: last_done.get(c.id, never), default=None)  # ties: catalogue order
-        return Next(kid=kid.name, chore=suggestion.name if suggestion else None)
+        chore = min(suitable, key=lambda c: last_done.get(c.id, never), default=None)
+        return chore.name if chore else None
+
+    this_week = [(kid, standing(kid)) for kid in kids.oldest_first]
+    # Who's next: the lowest progress below her goal; ties to the oldest last entry (never first), then to the older
+    # girl, as min() keeps the first of equals and the girls are oldest first
+    behind = [
+        (s.points / s.goal, s.last_entry.at if s.last_entry else never, kid)
+        for kid, s in this_week
+        if s.goal is not None and not s.reached
+    ]
+    next_kid = min(behind, key=lambda candidate: candidate[:2], default=None)
 
     return Standings(
         week=week,
@@ -169,8 +168,8 @@ def compute(entries: list[CountedEntry], kids: Kids, catalogue: Catalogue, now: 
             kids=[kid_points(kid, last_week) for kid in kids.oldest_first],
         ),
         last_month=family_points(last_month),
-        next=whos_next(),
-        kids=[standing(kid) for kid in kids.oldest_first],
+        next=next_kid and Next(kid=next_kid[2].name, chore=suggestion(next_kid[2])),
+        kids=[s for _, s in this_week],
         recent=[
             RecentEntry(
                 id=e.id,

@@ -12,7 +12,7 @@ from typing import Literal
 from app.catalogue import OTHER, Catalogue, Chore
 from app.extraction import SELF, Extraction, ExtractionError, Extractor
 from app.kids import Kids
-from app.standings import TIMEZONE, Standings, compute
+from app.standings import Standings, compute
 from app.standings_speech import standings_speech
 from app.store import Entry, EntryStore
 
@@ -118,7 +118,7 @@ class ChoreTracker:
     def standings_reply(self, conversation_id: str, now: datetime) -> Reply:
         """The session stays open, so she can report next and the Show keeps the screen up."""
         self.conversation(conversation_id).pending = None  # as in help(): a waiting question is dropped
-        speech = standings_speech(self.standings(now), now.astimezone(TIMEZONE).date())
+        speech = standings_speech(self.standings(now), now)
         return Reply(f"{speech} {WHAT_DID_YOU_DO}", WHAT_DID_YOU_DO)
 
     def undo(self, conversation_id: str) -> Reply:
@@ -219,14 +219,15 @@ class ChoreTracker:
     def entry(self, conversation: Conversation, pending: PendingReport, reported: ReportedChore, kid: str) -> Entry:
         chore = reported.chore
         level = chore.levels[(reported.level or 1) - 1] if chore and chore.levels else None  # unclear: level 1
-        points = round((level.points if level else chore.points if chore else 0) / len(reported.kids), 1)
+        full = level.points if level else chore.points if chore else 0
+        points = round(full / len(reported.kids), 1)  # a chore done together is split: points mean effort
         return Entry(
             created_at=datetime.now(UTC).isoformat(),
             kid=kid,
             chore=chore.id if chore else SELF,
             detail=reported.detail,
             level=level.name if level else None,
-            points=points,  # a chore done together is split: points mean effort
+            points=points,
             said_text=pending.said,
             extraction_json=pending.extraction_json,
             status="ok" if chore else "self",
