@@ -22,8 +22,8 @@ again with the names. A missing meal or cleanup detail is asked once, and after 
 reads the report again with the answers. "that's wrong" marks the last report `undone`. Conversation state is in memory, per Alexa session.
 Opening the skill, or asking "who's next", says each girl's points against her goal, the family's month and who's
 next (`app/standings_speech.py`); on Sundays it starts with last week's verdict, and last month's when the month
-ended that week. The session stays open for a report. On a device with a screen, every answer that is not a question also
-renders the standings screen (`app/apl/standings.json`, `app/standings_screen.py`): a progress bar per girl and for
+ended that week. The session stays open for a report. On a device with a screen, every answer that keeps the session open
+and is not a question renders the standings screen (`app/apl/standings.json`, `app/standings_screen.py`): a progress bar per girl and for
 the family's month, last week's and last month's verdicts, the last three entries (the report just made
 highlighted) and "Next up". The developer console's APL interface must be on. An entry for `other` or worth more than 5 points is
 `flagged` for the parent.

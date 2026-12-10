@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from app.conversation import points_text
-from app.standings import KidPoints, Month, Standings
+from app.standings import Standings
 from app.standings_speech import next_up, score
 
 DOCUMENT = json.loads((Path(__file__).parent / "apl" / "standings.json").read_text())
@@ -20,19 +20,11 @@ def ticked(number: float, goal: int | None, reached: bool | None) -> str:
     return f"{score(number, goal)}{' ✓' if reached else ''}"
 
 
-def kid_bar(kid: KidPoints) -> dict[str, Any]:
+def bar(name: str, points: float, goal: int | None, reached: bool | None) -> dict[str, Any]:
     return {
-        "label": f"{kid.name}: {ticked(kid.points, kid.goal, kid.reached)}",
-        "percent": percent(kid.points, kid.goal),
-        "reached": bool(kid.reached),
-    }
-
-
-def month_bar(month: Month) -> dict[str, Any]:
-    return {
-        "label": f"Family, {month.start:%B}: {ticked(month.points, month.goal, month.reached)}",
-        "percent": percent(month.points, month.goal),
-        "reached": bool(month.reached),
+        "label": f"{name}: {ticked(points, goal, reached)}",
+        "percent": percent(points, goal),
+        "reached": bool(reached),
     }
 
 
@@ -58,8 +50,10 @@ def render(standings: Standings, highlighted_ids: list[int]) -> dict[str, Any]:
         }
         for e in reversed(standings.recent[-LAST_ENTRIES:])
     ]
+    month = standings.month
     data = {
-        "bars": [kid_bar(kid) for kid in standings.kids] + [month_bar(standings.month)],
+        "bars": [bar(kid.name, kid.points, kid.goal, kid.reached) for kid in standings.kids]
+        + [bar(f"Family, {month.start:%B}", month.points, month.goal, month.reached)],
         "verdicts": verdicts(standings),
         "entries": entries,
         "next": next_up(standings),

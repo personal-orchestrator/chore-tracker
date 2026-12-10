@@ -107,6 +107,12 @@ def reached(points: float, goal: int | None) -> bool | None:
     return None if goal is None else points >= goal
 
 
+def progress(standing: KidStanding, never: datetime) -> tuple[float, datetime]:
+    """How far she is towards her goal, then when she last reported: the order for who's next."""
+    assert standing.goal is not None  # only girls with a goal are compared
+    return standing.points / standing.goal, standing.last_entry.at if standing.last_entry else never
+
+
 def age_on(kid: Kid, day: date) -> int:
     return day.year - kid.born.year - ((day.month, day.day) < (kid.born.month, kid.born.day))
 
@@ -133,7 +139,9 @@ def compute(entries: list[CountedEntry], kids: Kids, catalogue: Catalogue, now: 
 
     def standing(kid: Kid) -> KidStanding:
         entry = last_entry(kid)
-        last = entry and LastEntry(chore=chore_name(entry), points=entry.points, at=entry.at.astimezone(TIMEZONE))
+        last = (
+            LastEntry(chore=chore_name(entry), points=entry.points, at=entry.at.astimezone(TIMEZONE)) if entry else None
+        )
         return KidStanding(**kid_points(kid, week).model_dump(), last_entry=last)
 
     def suggestion(kid: Kid) -> str | None:
@@ -149,14 +157,15 @@ def compute(entries: list[CountedEntry], kids: Kids, catalogue: Catalogue, now: 
         return chore.name if chore else None
 
     this_week = [(kid, standing(kid)) for kid in kids.oldest_first]
-    # Who's next: the lowest progress below her goal; ties to the oldest last entry (never first), then to the older
-    # girl, as min() keeps the first of equals and the girls are oldest first
-    behind = [
-        (s.points / s.goal, s.last_entry.at if s.last_entry else never, kid)
-        for kid, s in this_week
-        if s.goal is not None and not s.reached
-    ]
-    next_kid = min(behind, key=lambda candidate: candidate[:2], default=None)
+
+    def whos_next() -> Next | None:
+        """The lowest progress below her goal; ties to the oldest last entry (never first), then to the older girl, as
+        min() keeps the first of equals and the girls are oldest first."""
+        behind = [(kid, s) for kid, s in this_week if s.goal is not None and not s.reached]
+        if not behind:
+            return None
+        kid, _ = min(behind, key=lambda pair: progress(pair[1], never))
+        return Next(kid=kid.name, chore=suggestion(kid))
 
     return Standings(
         week=week,
@@ -168,7 +177,7 @@ def compute(entries: list[CountedEntry], kids: Kids, catalogue: Catalogue, now: 
             kids=[kid_points(kid, last_week) for kid in kids.oldest_first],
         ),
         last_month=family_points(last_month),
-        next=next_kid and Next(kid=next_kid[2].name, chore=suggestion(next_kid[2])),
+        next=whos_next(),
         kids=[s for _, s in this_week],
         recent=[
             RecentEntry(
