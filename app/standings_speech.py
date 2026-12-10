@@ -58,10 +58,14 @@ def standings_speech(standings: Standings, now: datetime) -> str:
             parts.append(month_verdict(standings.last_month))
     parts.extend(kid_sentence(kid) for kid in standings.kids)
     parts.append(f"The family has {score(standings.month.points, standings.month.goal)} this month.")
-    if standings.next:
-        chore = standings.next.chore
-        suggestion = f", {chore[0].lower()}{chore[1:]}" if chore else ""
-        parts.append(f"Next up: {standings.next.kid}{suggestion}.")
-    elif all(kid.reached for kid in standings.kids):
-        parts.append("You've all reached your goals!")
+    parts.append(next_up(standings))
     return " ".join(part for part in parts if part)
+
+
+def next_up(standings: Standings) -> str:
+    """Said by Alexa and shown on the screen."""
+    if standings.next is None:
+        return "You've all reached your goals!" if all(kid.reached for kid in standings.kids) else ""
+    chore = standings.next.chore
+    suggestion = f", {chore[0].lower()}{chore[1:]}" if chore else ""
+    return f"Next up: {standings.next.kid}{suggestion}."
