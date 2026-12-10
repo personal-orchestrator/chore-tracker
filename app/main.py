@@ -5,7 +5,8 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, HTTPException, Request, status
+import httpx
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from langchain_groq import ChatGroq
@@ -19,6 +20,7 @@ from app.config import settings
 from app.conversation import ChoreTracker
 from app.extraction import Extractor
 from app.kids import load_kids
+from app.parent_webhook import ParentWebhook
 from app.standings import Standings
 from app.store import EntryStore
 
@@ -26,7 +28,7 @@ logging.basicConfig(level=settings.log_level.upper(), format="%(asctime)s - %(na
 logger = logging.getLogger(__name__)
 
 
-def build_tracker() -> ChoreTracker:
+def build_tracker(client: httpx.AsyncClient) -> ChoreTracker:
     catalogue = load_catalogue(settings.catalogue_path)
     kids = load_kids(settings.kids_path)
     llm = ChatGroq(
@@ -37,13 +39,17 @@ def build_tracker() -> ChoreTracker:
         max_retries=0,
     )
     store = EntryStore(settings.data_dir / "chores.db")
-    return ChoreTracker(catalogue, kids, Extractor(llm, catalogue, kids.placeholders), store)
+    webhook_url = settings.ha_webhook_url.get_secret_value() if settings.ha_webhook_url else None
+    return ChoreTracker(
+        catalogue, kids, Extractor(llm, catalogue, kids.placeholders), store, ParentWebhook(webhook_url, client)
+    )
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    app.state.tracker = build_tracker()  # at startup, so a missing kids.yaml or catalogue stops the pod at once
-    yield
+    async with httpx.AsyncClient() as client:
+        app.state.tracker = build_tracker(client)  # at startup: a missing kids.yaml or catalogue stops the pod at once
+        yield
 
 
 app = FastAPI(lifespan=lifespan)
@@ -77,7 +83,9 @@ def get_tracker(request: Request) -> ChoreTracker:
 async def alexa(
     alexa_request: Annotated[AlexaRequest, Depends(verified_alexa_request)],
     tracker: Annotated[ChoreTracker, Depends(get_tracker)],
+    background_tasks: BackgroundTasks,
 ) -> dict[str, Any]:
+    background_tasks.add_task(tracker.webhook.send)  # after the answer: Alexa waits for nothing but the speech
     return await respond(tracker, alexa_request)
 
 
@@ -89,3 +97,10 @@ def bearer_token(credentials: Annotated[HTTPAuthorizationCredentials, Depends(HT
 @app.get("/standings", dependencies=[Depends(bearer_token)])
 def get_standings(tracker: Annotated[ChoreTracker, Depends(get_tracker)]) -> Standings:
     return tracker.standings(datetime.now(UTC))
+
+
+@app.post("/entries/{entry_id}/reject", dependencies=[Depends(bearer_token)], status_code=status.HTTP_204_NO_CONTENT)
+def reject(entry_id: int, tracker: Annotated[ChoreTracker, Depends(get_tracker)]) -> Response:
+    if not tracker.store.reject(entry_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No entry that counts has this id")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
