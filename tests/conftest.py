@@ -204,6 +204,7 @@ def db_path(tmp_path: Path) -> Path:
 
 
 HA_WEBHOOK_URL = "http://home-assistant.test/api/webhook/chores"
+BEARER = {"Authorization": "Bearer test-token"}  # API_TOKEN in tests
 
 
 @pytest.fixture

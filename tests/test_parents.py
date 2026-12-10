@@ -1,18 +1,21 @@
 """The parent's side in the service (plan: Parents' side, Story 4b): unusual entries to Home Assistant, Reject."""
 
-import asyncio
+from datetime import datetime
 from pathlib import Path
 
 import httpx
 from fastapi.testclient import TestClient
 
 from app.parent_webhook import ParentWebhook
-from tests.conftest import FakeLLM, add_entry, chore, stored
+from app.standings import TIMEZONE
+from tests.conftest import BEARER, HA_WEBHOOK_URL, FakeLLM, add_entry, chore, stored
 
-TOKEN = {"Authorization": "Bearer test-token"}
+
+def speech(response: dict) -> str:
+    return response["outputSpeech"]["text"]
 
 
-def test_an_unusual_entry_is_sent_to_home_assistant_after_the_answer(say, llm: FakeLLM, home_assistant):
+def test_an_unusual_entry_is_sent_to_home_assistant(say, llm: FakeLLM, home_assistant):
     llm.reply(chore(["Girl A"], "meal", "pasta with a sauce", 3), chore(["Girl A"], "table_set"))
 
     say("Zosia made pasta with a sauce and set the table")
@@ -27,7 +30,7 @@ def test_an_unusual_entry_is_sent_to_home_assistant_after_the_answer(say, llm: F
         "status": "ok",
     }
     assert set(sent) == {"id", "kid", "chore", "level", "points", "detail", "status", "at"}
-    assert sent["at"].endswith("+01:00")
+    assert datetime.fromisoformat(sent["at"]).utcoffset() == datetime.now(TIMEZONE).utcoffset()  # Warsaw time
 
 
 def test_thats_wrong_sends_the_unusual_entry_again_as_undone(say, llm: FakeLLM, home_assistant):
@@ -47,34 +50,35 @@ def test_ordinary_entries_are_not_sent(say, llm: FakeLLM, home_assistant):
     assert home_assistant == []
 
 
-def test_home_assistant_down_is_logged_and_the_entry_kept(caplog):
+def test_home_assistant_down_is_logged_and_the_entry_kept(say, llm: FakeLLM, tracker, db_path: Path, caplog):
     def down(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("refused")
 
-    webhook = ParentWebhook("http://home-assistant.test/hook", httpx.AsyncClient(transport=httpx.MockTransport(down)))
-    webhook.queue({"id": 7})
+    tracker.webhook = ParentWebhook(HA_WEBHOOK_URL, httpx.AsyncClient(transport=httpx.MockTransport(down)))
+    llm.reply(chore(["Girl A"], "other", "washed the car", 2))
 
-    asyncio.run(webhook.send())
+    response = say("Zosia washed the car")
 
-    assert "failed for entry 7: ConnectError" in caplog.text
-    assert webhook.waiting == []
+    assert speech(response).startswith("Got it. Zosia")
+    assert "failed for entry 1: ConnectError" in caplog.text
+    assert [e["status"] for e in stored(db_path)] == ["ok"]
 
 
 def test_reject_takes_an_entry_out_of_the_standings(client: TestClient, tracker, db_path: Path):
     add_entry(tracker.store, "Kasia", "table_set", 3)
 
-    response = client.post("/entries/1/reject", headers=TOKEN)
+    response = client.post("/entries/1/reject", headers=BEARER)
 
     assert response.status_code == 204
     assert stored(db_path)[0]["status"] == "rejected"
-    assert client.get("/standings", headers=TOKEN).json()["recent"] == []
+    assert client.get("/standings", headers=BEARER).json()["recent"] == []
 
 
 def test_only_an_entry_that_counts_can_be_rejected(client: TestClient, tracker):
     add_entry(tracker.store, "Kasia", "table_set", 3, status="undone")
 
-    assert client.post("/entries/1/reject", headers=TOKEN).status_code == 404
-    assert client.post("/entries/99/reject", headers=TOKEN).status_code == 404
+    assert client.post("/entries/1/reject", headers=BEARER).status_code == 404
+    assert client.post("/entries/99/reject", headers=BEARER).status_code == 404
 
 
 def test_reject_needs_the_bearer_token(client: TestClient, tracker):
