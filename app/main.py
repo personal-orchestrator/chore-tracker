@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Any
 
 import httpx
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response, status
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from langchain_groq import ChatGroq
@@ -85,7 +85,7 @@ async def alexa(
     tracker: Annotated[ChoreTracker, Depends(get_tracker)],
     background_tasks: BackgroundTasks,
 ) -> dict[str, Any]:
-    background_tasks.add_task(tracker.webhook.send)  # after the answer: Alexa waits for nothing but the speech
+    background_tasks.add_task(tracker.webhook.send)  # sends what the reply below queues, once Alexa has its answer
     return await respond(tracker, alexa_request)
 
 
@@ -100,7 +100,6 @@ def get_standings(tracker: Annotated[ChoreTracker, Depends(get_tracker)]) -> Sta
 
 
 @app.post("/entries/{entry_id}/reject", dependencies=[Depends(bearer_token)], status_code=status.HTTP_204_NO_CONTENT)
-def reject(entry_id: int, tracker: Annotated[ChoreTracker, Depends(get_tracker)]) -> Response:
+def reject(entry_id: int, tracker: Annotated[ChoreTracker, Depends(get_tracker)]) -> None:
     if not tracker.store.reject(entry_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No entry that counts has this id")
-    return Response(status_code=status.HTTP_204_NO_CONTENT)

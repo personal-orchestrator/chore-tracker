@@ -12,8 +12,8 @@ from typing import Any, Literal
 from app.catalogue import OTHER, Catalogue, Chore
 from app.extraction import SELF, Extraction, ExtractionError, Extractor
 from app.kids import Kids
-from app.parent_webhook import ParentWebhook
-from app.standings import TIMEZONE, Standings, compute
+from app.parent_webhook import ParentWebhook, for_parent
+from app.standings import Standings, compute
 from app.standings_speech import standings_speech
 from app.store import Entry, EntryStore
 
@@ -204,7 +204,7 @@ class ChoreTracker:
         conversation.last_report_ids = self.store.add(entries)
         logger.info(f"Entries {conversation.last_report_ids} stored")
         conversation.last_report_flagged = [
-            self.for_parent(entry_id, entry)
+            for_parent(entry_id, entry, self.catalogue.chore_or_other(entry.chore).name)
             for entry_id, entry in zip(conversation.last_report_ids, entries)
             if entry.flagged
         ]
@@ -248,19 +248,6 @@ class ChoreTracker:
             flagged=chore is not None and (chore.id == OTHER or points > FLAG_ABOVE_POINTS),
             alexa_session_id=conversation.id,
         )
-
-    def for_parent(self, entry_id: int, entry: Entry) -> dict[str, Any]:
-        """The webhook's format (plan: Parents' side); the sentence she said stays in SQLite."""
-        return {
-            "id": entry_id,
-            "kid": entry.kid,
-            "chore": self.catalogue.chore_or_other(entry.chore).name,
-            "level": entry.level,
-            "points": entry.points,
-            "detail": entry.detail,
-            "status": entry.status,
-            "at": datetime.fromisoformat(entry.created_at).astimezone(TIMEZONE).isoformat(),
-        }
 
     def confirmation(self, entry: Entry) -> str:
         if entry.status == "self":

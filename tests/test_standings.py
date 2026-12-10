@@ -12,7 +12,7 @@ from app.kids import Kid, Kids
 from app.standings import TIMEZONE, KidPoints, Next, Standings, compute
 from app.standings_speech import standings_speech
 from app.store import EntryStore
-from tests.conftest import KIDS, FakeLLM, add_entry, chore
+from tests.conftest import BEARER, KIDS, FakeLLM, add_entry, chore
 
 CATALOGUE = load_catalogue(Path("config/catalogue.yaml"))
 # Wednesday 2026-12-16, the first full week: it runs from Sunday the 13th to Saturday the 19th
@@ -169,7 +169,7 @@ def test_standings_need_the_bearer_token(client: TestClient):
 def test_standings_over_http_carry_the_plans_format(client: TestClient, store: EntryStore):
     add_entry(store, "Kasia", "table_set", 1, datetime.now(UTC))
 
-    body = client.get("/standings", headers={"Authorization": "Bearer test-token"}).json()
+    body = client.get("/standings", headers=BEARER).json()
 
     assert set(body) == {"week", "month", "last_week", "last_month", "next", "kids", "recent"}
     assert set(body["week"]) == {"from", "to"}

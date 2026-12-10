@@ -71,12 +71,8 @@ class EntryStore:
     def reject(self, entry_id: int) -> bool:
         """A parent's Reject: only an entry that counts can be rejected."""
         with self.connection() as conn:
-            return (
-                conn.execute(
-                    "UPDATE entries SET status = 'rejected' WHERE id = ? AND status = 'ok'", (entry_id,)
-                ).rowcount
-                == 1
-            )
+            cursor = conn.execute("UPDATE entries SET status = 'rejected' WHERE id = ? AND status = 'ok'", (entry_id,))
+            return cursor.rowcount == 1
 
     def mark_undone(self, ids: list[int]) -> None:
         with self.connection() as conn:
