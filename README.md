@@ -20,6 +20,10 @@ entries go into SQLite (`app/store.py`, table `entries`). "I" is the speaker: he
 unless the conversation already knows it. A name that is not one of the girls drops the report and asks her to say it
 again with the names. A missing meal or cleanup detail is asked once, and after the last answer a second Groq call
 reads the report again with the answers. "that's wrong" marks the last report `undone`. Conversation state is in memory, per Alexa session.
+Opening the skill, or asking "who's next", says each girl's points against her goal, the family's month and who's
+next (`app/standings_speech.py`); on Sundays it starts with last week's verdict, and last month's when the month
+ended that week. The session stays open for a report. An entry for `other` or worth more than 5 points is
+`flagged` for the parent.
 
 Amazon's `ask-sdk-webservice-support` verifier was the first choice; it does not import on current OpenSSL
 (its `oscrypto` dependency fails to detect the libcrypto version), so the checks are written with

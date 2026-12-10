@@ -3,6 +3,7 @@
 Only entries with status ok count, for every figure here.
 """
 
+from collections.abc import Mapping
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -75,7 +76,7 @@ class Standings(BaseModel):
     recent: list[RecentEntry]
 
 
-def in_force(goals: dict[date, int], start: date) -> int | None:
+def in_force(goals: Mapping[date, int | None], start: date) -> int | None:
     """The goal for a period starting on `start`: the latest one dated on or before it, so a change never rewrites a
     verdict already given."""
     dated = [day for day in goals if day <= start]
@@ -110,7 +111,7 @@ def age_on(kid: Kid, day: date) -> int:
     return day.year - kid.born.year - ((day.month, day.day) < (kid.born.month, kid.born.day))
 
 
-def standings(entries: list[CountedEntry], kids: Kids, catalogue: Catalogue, now: datetime) -> Standings:
+def compute(entries: list[CountedEntry], kids: Kids, catalogue: Catalogue, now: datetime) -> Standings:
     today = now.astimezone(TIMEZONE).date()
     week, month = week_of(today), month_of(today)
     last_week, last_month = week_of(week.start - timedelta(days=1)), month_of(month.start - timedelta(days=1))

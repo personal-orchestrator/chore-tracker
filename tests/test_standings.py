@@ -7,10 +7,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.catalogue import load_catalogue
+from app.conversation import WHAT_DID_YOU_DO
 from app.kids import Kid, Kids
-from app.standings import TIMEZONE, Next, Standings, standings
+from app.standings import TIMEZONE, Next, Standings, compute
+from app.standings_speech import standings_speech
 from app.store import Entry, EntryStore
-from tests.conftest import KIDS
+from tests.conftest import KIDS, FakeLLM, chore
 
 CATALOGUE = load_catalogue(Path("config/catalogue.yaml"))
 # Wednesday 2026-12-16, the first full week: it runs from Sunday the 13th to Saturday the 19th
@@ -28,7 +30,7 @@ def add(store: EntryStore, kid: str, chore: str, points: float, at: datetime, st
 
 
 def standings_at(store: EntryStore, now: datetime = NOW, kids: list[Kid] = KIDS) -> Standings:
-    return standings(store.counted(), Kids(kids), CATALOGUE, now)
+    return compute(store.counted(), Kids(kids), CATALOGUE, now)
 
 
 def next_up(store: EntryStore, now: datetime = NOW) -> Next:
@@ -137,8 +139,8 @@ def test_nobody_is_next_when_all_three_reached_their_goals(store: EntryStore):
 
 def test_the_suggestion_is_what_she_did_longest_ago_never_first_and_not_done_today(store: EntryStore):
     eight_year_old_chores = [c.id for c in CATALOGUE.chores if c.min_age is not None and c.min_age <= 8]
-    for day, chore in enumerate(eight_year_old_chores, start=1):  # she did all of them, the first longest ago
-        add(store, "Kasia", chore, 0.1, on(day))
+    for day, chore_id in enumerate(eight_year_old_chores, start=1):  # she did all of them, the first longest ago
+        add(store, "Kasia", chore_id, 0.1, on(day))
     for name in ("Ania", "Zosia"):
         add(store, name, "meal", 50, on(14))
 
@@ -181,3 +183,87 @@ def test_standings_over_http_carry_the_plans_format(client: TestClient, store: E
     assert set(body["last_week"]) == {"from", "to", "total", "kids"}
     assert set(body["kids"][0]) == {"name", "points", "goal", "reached", "last_entry"}
     assert set(body["recent"][0]) == {"id", "kid", "chore", "detail", "points", "flagged", "at"}
+
+
+def test_a_week_off_has_no_verdict(store: EntryStore):
+    weeks = {date(2026, 12, 13): 20, date(2026, 12, 20): None, date(2026, 12, 27): 20}
+    kids = [k.model_copy(update={"weekly_goals": weeks}) for k in KIDS]
+
+    result = standings_at(store, on(27, 19), kids)
+
+    assert {(k.goal, k.reached) for k in result.last_week.kids} == {(None, None)}
+    assert standings_speech(result, date(2026, 12, 27)).startswith("Zosia has 0 of 20.")
+
+
+def speech_at(store: EntryStore, now: datetime) -> str:
+    return standings_speech(standings_at(store, now), now.date())
+
+
+def test_on_sunday_the_speech_starts_with_last_weeks_verdict(store: EntryStore):
+    add(store, "Zosia", "meal", 40, on(15))
+    add(store, "Ania", "meal", 30, on(16))
+    add(store, "Kasia", "table_set", 17.5, on(19, 23, 50))
+
+    assert speech_at(store, on(20, 19)).startswith(
+        "Last week Zosia and Ania reached their goals. Kasia had 17 of 20. Zosia has 0 of 40."
+    )
+    assert "Last week" not in speech_at(store, on(21, 19))
+
+
+def test_the_month_is_judged_on_the_sunday_after_it_ended(store: EntryStore):
+    add(store, "Zosia", "meal", 320, datetime(2027, 1, 20, tzinfo=TIMEZONE))
+
+    first_sunday = speech_at(store, datetime(2027, 2, 7, 19, tzinfo=TIMEZONE))
+    next_sunday = speech_at(store, datetime(2027, 2, 14, 19, tzinfo=TIMEZONE))
+
+    assert "In January the family did 320 of 300. Goal reached!" in first_sunday
+    assert "In January" not in next_sunday
+
+
+def test_before_the_first_goal_only_points_are_said(store: EntryStore):
+    add(store, "Kasia", "table_set", 1, on(12, 9))
+
+    assert speech_at(store, on(12, 19)) == (
+        "Zosia has 0 points. Ania has 0 points. Kasia has 1 point. The family has 1 point this month."
+    )
+
+
+def test_points_are_said_rounded_down_and_next_up_with_her_chore(store: EntryStore):
+    add(store, "Kasia", "table_set", 19.5, on(14))
+    add(store, "Zosia", "meal", 40, on(14))
+    add(store, "Ania", "meal", 30, on(14))
+
+    suggestion = next_up(store).chore
+    assert suggestion is not None
+    assert speech_at(store, NOW) == (
+        "Zosia has 40 of 40, goal reached! Ania has 30 of 30, goal reached! Kasia has 19 of 20. "
+        f"The family has 89 points this month. Next up: Kasia, {suggestion.lower()}."
+    )
+
+
+def test_when_all_reached_their_goals_nobody_is_next(store: EntryStore):
+    for name, points in (("Kasia", 20), ("Ania", 30), ("Zosia", 40)):
+        add(store, name, "meal", points, on(14))
+
+    assert speech_at(store, NOW).endswith("You've all reached your goals!")
+
+
+def test_opening_the_skill_says_the_standings_and_keeps_the_session_open(say, store: EntryStore):
+    add(store, "Kasia", "table_set", 1, datetime.now(UTC))
+
+    response = say(intent=None)
+
+    assert "Kasia has 1" in response["outputSpeech"]["text"]
+    assert response["outputSpeech"]["text"].endswith(WHAT_DID_YOU_DO)
+    assert response["shouldEndSession"] is False
+    assert response["reprompt"]["outputSpeech"]["text"] == WHAT_DID_YOU_DO
+
+
+def test_asking_whos_next_during_a_question_drops_it(say, llm: FakeLLM, tracker):
+    llm.reply(chore([], "table_set"))
+    say("I set the table")  # asks her name
+
+    response = say(intent="StandingsIntent")
+
+    assert response["shouldEndSession"] is False
+    assert tracker.conversation("session-1").pending is None

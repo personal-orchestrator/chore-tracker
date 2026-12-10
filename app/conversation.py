@@ -12,6 +12,8 @@ from typing import Literal
 from app.catalogue import OTHER, Catalogue, Chore
 from app.extraction import SELF, Extraction, ExtractionError, Extractor
 from app.kids import Kids
+from app.standings import TIMEZONE, Standings, compute
+from app.standings_speech import standings_speech
 from app.store import Entry, EntryStore
 
 logger = logging.getLogger(__name__)
@@ -26,6 +28,7 @@ SAY_THE_NAMES = "Sorry, I didn't catch who did that. Please tell me again, with 
 TRY_AGAIN = "Sorry, I couldn't work that out just now. Please try again in a minute."
 TAKEN_BACK = "OK, I've taken that back. " + ANYTHING_ELSE
 NOTHING_TO_TAKE_BACK = "There's nothing to take back. " + ANYTHING_ELSE
+WHAT_DID_YOU_DO = "Tell me what you did, or say stop."
 MAX_NAME_MISSES = 2
 FLAG_ABOVE_POINTS = 5  # an entry worth more is pushed to the parent at once (plan: Parents' side)
 
@@ -108,6 +111,15 @@ class ChoreTracker:
         """Anything else she says drops a waiting question, so her next report is not taken as its answer."""
         self.conversation(conversation_id).pending = None
         return Reply(HELP, HELP)
+
+    def standings(self, now: datetime) -> Standings:
+        return compute(self.store.counted(), self.kids, self.catalogue, now)
+
+    def standings_reply(self, conversation_id: str, now: datetime) -> Reply:
+        """The session stays open, so she can report next and the Show keeps the screen up."""
+        self.conversation(conversation_id).pending = None  # as in help(): a waiting question is dropped
+        speech = standings_speech(self.standings(now), now.astimezone(TIMEZONE).date())
+        return Reply(f"{speech} {WHAT_DID_YOU_DO}", WHAT_DID_YOU_DO)
 
     def undo(self, conversation_id: str) -> Reply:
         conversation = self.conversation(conversation_id)

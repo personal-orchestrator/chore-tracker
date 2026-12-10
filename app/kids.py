@@ -11,7 +11,7 @@ class Kid(BaseModel):
     name: str
     born: date
     aliases: list[str] = []  # nicknames, and the spellings Alexa produces for her name
-    weekly_goals: dict[date, PositiveInt]  # from the week starting on or after each date (plan: Goals)
+    weekly_goals: dict[date, PositiveInt | None]  # from the week starting on or after each date; None: a week off
 
 
 class Kids:

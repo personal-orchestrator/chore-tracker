@@ -1,14 +1,14 @@
 """The Alexa adapter: Alexa's request JSON into calls on the ChoreTracker, and its Reply back into Alexa's JSON."""
 
 import logging
+from datetime import UTC, datetime
 from typing import Any
 
 from app.alexa_models import AlexaRequest
-from app.conversation import HELP, ChoreTracker, Reply
+from app.conversation import ChoreTracker, Reply
 
 logger = logging.getLogger(__name__)
 
-WELCOME = "Hi! " + HELP
 BYE = "Bye!"
 ENDING_INTENTS = {"AMAZON.StopIntent", "AMAZON.CancelIntent", "AMAZON.NoIntent"}
 
@@ -35,8 +35,8 @@ async def respond(tracker: ChoreTracker, alexa_request: AlexaRequest) -> dict[st
 
 async def reply_to(tracker: ChoreTracker, alexa_request: AlexaRequest, session_id: str) -> Reply:
     request = alexa_request.request
-    if request.type == "LaunchRequest" or request.intent is None:
-        return Reply(WELCOME, HELP)
+    if request.type == "LaunchRequest" or request.intent is None or request.intent.name == "StandingsIntent":
+        return tracker.standings_reply(session_id, datetime.now(UTC))
     if request.intent.name == "ReportIntent":
         heard = alexa_request.slot_value("kid") or alexa_request.slot_value("report") or ""
         # For the Story 1 session with the girls (LOG_LEVEL=DEBUG): what Alexa heard, and whether it knew the voice
