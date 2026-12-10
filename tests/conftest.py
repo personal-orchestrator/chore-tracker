@@ -34,7 +34,7 @@ from app.conversation import ChoreTracker
 from app.extraction import Extractor
 from app.kids import Kid, Kids
 from app.main import app, get_tracker, verified_alexa_request
-from app.store import EntryStore
+from app.store import Entry, EntryStore
 
 CERT_CHAIN_URL = "https://s3.amazonaws.com/echo.api/echo-api-cert.pem"
 
@@ -211,6 +211,26 @@ def tracker(llm: FakeLLM, db_path: Path):
     app.dependency_overrides[get_tracker] = lambda: tracker
     yield tracker
     app.dependency_overrides.pop(get_tracker)
+
+
+def add_entry(
+    store: EntryStore, kid: str, chore: str, points: float, at: datetime | None = None, status: str = "ok"
+) -> None:
+    """An entry as reports leave it, for tests about what is done with entries."""
+    entry = Entry(
+        created_at=(at or datetime.now(UTC)).astimezone(UTC).isoformat(),
+        kid=kid,
+        chore=chore,
+        detail="",
+        level=None,
+        points=points,
+        said_text="",
+        extraction_json="{}",
+        status=status,
+        flagged=False,
+        alexa_session_id="s",
+    )
+    store.add([entry])
 
 
 def stored(db_path: Path) -> list[dict[str, Any]]:

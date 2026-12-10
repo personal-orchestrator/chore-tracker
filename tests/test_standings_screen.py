@@ -7,13 +7,7 @@ from typing import Any
 from app.standings import TIMEZONE
 from app.standings_screen import render
 from app.standings_speech import next_up
-from app.store import Entry, EntryStore
-from tests.conftest import FakeLLM, chore, stored
-
-
-def add(db_path: Path, kid: str, chore_id: str, points: float) -> None:
-    entry = Entry(datetime.now(UTC).isoformat(), kid, chore_id, "", None, points, "", "{}", "ok", False, "s")
-    EntryStore(db_path).add([entry])
+from tests.conftest import FakeLLM, add_entry, chore, stored
 
 
 def screen(response: dict[str, Any]) -> dict[str, Any]:
@@ -23,8 +17,8 @@ def screen(response: dict[str, Any]) -> dict[str, Any]:
     return directive["datasources"]["standings"]
 
 
-def test_opening_the_skill_on_a_show_renders_the_standings(say, db_path: Path, tracker):
-    add(db_path, "Kasia", "table_set", 3)
+def test_opening_the_skill_on_a_show_renders_the_standings(say, tracker):
+    add_entry(tracker.store, "Kasia", "table_set", 3)
 
     data = screen(say(intent=None, screen=True))
 
@@ -40,8 +34,8 @@ def test_a_device_without_a_screen_gets_speech_only(say):
     assert "directives" not in say(intent=None)
 
 
-def test_after_a_report_its_entries_are_highlighted(say, llm: FakeLLM, db_path: Path):
-    add(db_path, "Zosia", "table_set", 1)
+def test_after_a_report_its_entries_are_highlighted(say, llm: FakeLLM, tracker):
+    add_entry(tracker.store, "Zosia", "table_set", 1)
     llm.reply(chore(["Girl C"], "dishwasher_unload"))
 
     data = screen(say("Kasia unloaded the dishwasher", screen=True))
@@ -63,10 +57,7 @@ def test_a_question_is_asked_without_the_screen(say, llm: FakeLLM, db_path: Path
 
 def test_the_verdict_lines_and_bars_at_a_fixed_time(tracker, db_path: Path):
     for kid, points, day in (("Zosia", 40, 15), ("Ania", 12, 16), ("Kasia", 20, 31)):
-        when = datetime(2026, 12, day, 12, tzinfo=TIMEZONE)
-        EntryStore(db_path).add(
-            [Entry(when.astimezone(UTC).isoformat(), kid, "meal", "", None, points, "", "{}", "ok", False, "s")]
-        )
+        add_entry(tracker.store, kid, "meal", points, datetime(2026, 12, day, 12, tzinfo=TIMEZONE))
 
     december = render(tracker.standings(datetime(2026, 12, 20, 19, tzinfo=TIMEZONE)), [])["datasources"]["standings"]
     january = render(tracker.standings(datetime(2027, 1, 3, 19, tzinfo=TIMEZONE)), [])["datasources"]["standings"]

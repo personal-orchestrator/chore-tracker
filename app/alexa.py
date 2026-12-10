@@ -31,7 +31,7 @@ async def respond(tracker: ChoreTracker, alexa_request: AlexaRequest) -> dict[st
     reply = await reply_to(tracker, alexa_request, session_id)
     if reply.reprompt is None:  # Alexa sends no SessionEndedRequest for a session the skill closes itself
         tracker.end(session_id)
-        return alexa_response(reply)
+        return alexa_response(reply)  # no screen: the Show drops it as the session closes
     response = alexa_response(reply)
     if alexa_request.has_screen and reply.ask_for is None:  # the screen, but never alongside a question's directive
         highlighted = tracker.conversation(session_id).last_report_ids
