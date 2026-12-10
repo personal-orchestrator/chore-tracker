@@ -19,7 +19,7 @@ from app.config import settings
 from app.conversation import ChoreTracker
 from app.extraction import Extractor
 from app.kids import load_kids
-from app.standings import Standings, standings
+from app.standings import Standings
 from app.store import EntryStore
 
 logging.basicConfig(level=settings.log_level.upper(), format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
@@ -88,4 +88,4 @@ def bearer_token(credentials: Annotated[HTTPAuthorizationCredentials, Depends(HT
 
 @app.get("/standings", dependencies=[Depends(bearer_token)])
 def get_standings(tracker: Annotated[ChoreTracker, Depends(get_tracker)]) -> Standings:
-    return standings(tracker.store.counted(), tracker.kids, tracker.catalogue, datetime.now(UTC))
+    return tracker.standings(datetime.now(UTC))
