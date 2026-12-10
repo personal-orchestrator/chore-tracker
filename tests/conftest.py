@@ -45,6 +45,7 @@ def alexa_body(
     session_id: str = "session-1",
     skill_id: str | None = None,
     timestamp: datetime | None = None,
+    screen: bool = False,
 ) -> bytes:
     request: dict[str, Any] = {
         "type": "IntentRequest" if intent else "LaunchRequest",
@@ -59,10 +60,11 @@ def alexa_body(
             "slots": {name: {"name": name, **slot} for name, slot in (slots or {}).items()},
         }
     application = {"applicationId": skill_id or settings.alexa_skill_id}
+    interfaces = {"Alexa.Presentation.APL": {"runtime": {"maxVersion": "2023.2"}}} if screen else {}
     envelope = {
         "version": "1.0",
         "session": {"new": False, "sessionId": session_id, "application": application},
-        "context": {"System": {"application": application}},
+        "context": {"System": {"application": application, "device": {"supportedInterfaces": interfaces}}},
         "request": request,
     }
     return json.dumps(envelope).encode()
@@ -236,6 +238,7 @@ def say(client: TestClient):
         intent: str | None = "ReportIntent",
         kid: str | None = None,
         kid_resolved_to: str | None = None,
+        screen: bool = False,
     ) -> dict[str, Any]:
         slots: dict[str, dict[str, Any]] = {
             name: {"value": value} for name, value in (("report", report), ("kid", kid)) if value is not None
@@ -243,7 +246,7 @@ def say(client: TestClient):
         if kid_resolved_to:
             match = {"status": {"code": "ER_SUCCESS_MATCH"}, "values": [{"value": {"name": kid_resolved_to}}]}
             slots["kid"]["resolutions"] = {"resolutionsPerAuthority": [match]}
-        response = client.post("/alexa", content=alexa_body(intent=intent, slots=slots))
+        response = client.post("/alexa", content=alexa_body(intent=intent, slots=slots, screen=screen))
         assert response.status_code == 200
         return response.json()["response"]
 

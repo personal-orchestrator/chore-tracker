@@ -6,6 +6,7 @@ from typing import Any
 
 from app.alexa_models import AlexaRequest
 from app.conversation import ChoreTracker, Reply
+from app.standings_screen import render
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +31,12 @@ async def respond(tracker: ChoreTracker, alexa_request: AlexaRequest) -> dict[st
     reply = await reply_to(tracker, alexa_request, session_id)
     if reply.reprompt is None:  # Alexa sends no SessionEndedRequest for a session the skill closes itself
         tracker.end(session_id)
-    return alexa_response(reply)
+        return alexa_response(reply)
+    response = alexa_response(reply)
+    if alexa_request.has_screen and reply.ask_for is None:  # the screen, but never alongside a question's directive
+        highlighted = tracker.conversation(session_id).last_report_ids
+        response["response"]["directives"] = [render(tracker.standings(datetime.now(UTC)), highlighted)]
+    return response
 
 
 async def reply_to(tracker: ChoreTracker, alexa_request: AlexaRequest, session_id: str) -> Reply:
