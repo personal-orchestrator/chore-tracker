@@ -60,8 +60,8 @@ class SpokenStandings(Standings):
     """/standings for Home Assistant: the numbers, and the sentences Alexa says, so the parents read what the girls
     hear rather than a second copy of these rules."""
 
-    verdict: str  # "" when last week had no goals
-    next_up: str  # "" when nobody has a goal
+    verdict: str  # as Alexa says it on Sunday; "" when there is nothing to judge
+    next_up: str  # as Alexa ends the standings; "" when nobody is next and not all three reached their goals
 
 
 def with_sentences(standings: Standings) -> SpokenStandings:
@@ -69,8 +69,7 @@ def with_sentences(standings: Standings) -> SpokenStandings:
 
 
 def standings_speech(standings: Standings, now: datetime) -> str:
-    """On the first day of the week, the rewards are talked over: last week's verdict comes first, and last month's
-    when the month ended during that week."""
+    """On the first day of the week, the rewards are talked over: the verdict comes first."""
     parts = [verdict(standings)] if now.astimezone(TIMEZONE).date() == standings.week.start else []
     parts.extend(kid_sentence(kid) for kid in standings.kids)
     parts.append(f"The family has {score(standings.month.points, standings.month.goal)} this month.")
