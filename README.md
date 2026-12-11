@@ -10,8 +10,9 @@ The girls report the chores they did to an Alexa custom skill; this service reco
   Amazon's signature over the body with a certificate chain from `s3.amazonaws.com/echo.api/` that is valid
   for `echo-api.amazon.com` and chains to a root in `certifi`. Anything else gets 400.
 - `GET /standings` — bearer `API_TOKEN`, cluster-internal: each girl's points this week against her goal, the
-  family's month, last week's and last month's verdicts, who's next with a suggested chore, and the entries of the
-  last 48 hours (`app/standings.py`). Weeks run Sunday to Saturday, Europe/Warsaw time.
+  family's month, last week's and last month's verdicts, who's next with a suggested chore, the entries of the
+  last 48 hours, and the verdict and "Next up" sentences exactly as Alexa says them (`verdict`, `next_up`)
+  (`app/standings.py`). Weeks run Sunday to Saturday, Europe/Warsaw time.
 - `POST /entries/{id}/reject` — bearer `API_TOKEN`, cluster-internal: a parent's Reject. 204, or 404 when no
   entry that counts has that id. Home Assistant's Reject button calls it.
 

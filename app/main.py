@@ -21,7 +21,7 @@ from app.conversation import ChoreTracker
 from app.extraction import Extractor
 from app.kids import load_kids
 from app.parent_webhook import ParentWebhook
-from app.standings import Standings
+from app.standings_speech import SpokenStandings, with_sentences
 from app.store import EntryStore
 
 logging.basicConfig(level=settings.log_level.upper(), format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
@@ -95,8 +95,8 @@ def bearer_token(credentials: Annotated[HTTPAuthorizationCredentials, Depends(HT
 
 
 @app.get("/standings", dependencies=[Depends(bearer_token)])
-def get_standings(tracker: Annotated[ChoreTracker, Depends(get_tracker)]) -> Standings:
-    return tracker.standings(datetime.now(UTC))
+def get_standings(tracker: Annotated[ChoreTracker, Depends(get_tracker)]) -> SpokenStandings:
+    return with_sentences(tracker.standings(datetime.now(UTC)))
 
 
 @app.post("/entries/{entry_id}/reject", dependencies=[Depends(bearer_token)], status_code=status.HTTP_204_NO_CONTENT)

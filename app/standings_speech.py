@@ -48,14 +48,30 @@ def month_verdict(month: Month) -> str:
     return f"In {month.start:%B} the family did {whole(month.points)} of {month.goal}. {result}"
 
 
+def verdict(standings: Standings) -> str:
+    """Last week's verdict, and last month's when the month ended during that week."""
+    parts = [week_verdict(standings.last_week.kids)]
+    if standings.last_month.end >= standings.last_week.start:
+        parts.append(month_verdict(standings.last_month))
+    return " ".join(part for part in parts if part)
+
+
+class SpokenStandings(Standings):
+    """/standings for Home Assistant: the numbers, and the sentences Alexa says, so the parents read what the girls
+    hear rather than a second copy of these rules."""
+
+    verdict: str  # "" when last week had no goals
+    next_up: str  # "" when nobody has a goal
+
+
+def with_sentences(standings: Standings) -> SpokenStandings:
+    return SpokenStandings(**dict(standings), verdict=verdict(standings), next_up=next_up(standings))
+
+
 def standings_speech(standings: Standings, now: datetime) -> str:
     """On the first day of the week, the rewards are talked over: last week's verdict comes first, and last month's
     when the month ended during that week."""
-    parts = []
-    if now.astimezone(TIMEZONE).date() == standings.week.start:
-        parts.append(week_verdict(standings.last_week.kids))
-        if standings.last_month.end >= standings.last_week.start:
-            parts.append(month_verdict(standings.last_month))
+    parts = [verdict(standings)] if now.astimezone(TIMEZONE).date() == standings.week.start else []
     parts.extend(kid_sentence(kid) for kid in standings.kids)
     parts.append(f"The family has {score(standings.month.points, standings.month.goal)} this month.")
     parts.append(next_up(standings))
