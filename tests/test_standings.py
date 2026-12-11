@@ -10,7 +10,8 @@ from app.catalogue import load_catalogue
 from app.conversation import WHAT_DID_YOU_DO
 from app.kids import Kid, Kids
 from app.standings import TIMEZONE, KidPoints, Next, Standings, compute
-from app.standings_speech import standings_speech
+from app.standings_speech import next_up as next_up_sentence
+from app.standings_speech import standings_speech, with_sentences
 from app.store import EntryStore
 from tests.conftest import KIDS, FakeLLM, add_entry, chore
 
@@ -171,7 +172,7 @@ def test_standings_over_http_carry_the_plans_format(client: TestClient, store: E
 
     body = client.get("/standings", headers={"Authorization": "Bearer test-token"}).json()
 
-    assert set(body) == {"week", "month", "last_week", "last_month", "next", "kids", "recent"}
+    assert set(body) == {"week", "month", "last_week", "last_month", "next", "kids", "recent", "verdict", "next_up"}
     assert set(body["week"]) == {"from", "to"}
     assert set(body["last_week"]) == {"from", "to", "total", "kids"}
     assert set(body["kids"][0]) == {"name", "points", "goal", "reached", "last_entry"}
@@ -276,3 +277,16 @@ def test_asking_whos_next_says_the_standings_and_drops_a_waiting_question(say, l
     assert "Zosia has" in expected
     assert response["shouldEndSession"] is False
     assert tracker.conversation("session-1").pending is None
+
+
+def test_standings_carry_the_sentences_alexa_says(store: EntryStore):
+    add_entry(store, "Zosia", "meal", 40, on(15))
+    add_entry(store, "Kasia", "table_set", 17.5, on(19))
+    sunday = standings_at(store, on(20, 19))
+
+    spoken = with_sentences(sunday)
+
+    assert spoken.verdict == "Last week Zosia reached her goal. Ania had 0 of 30. Kasia had 17 of 20."
+    assert speech_at(store, on(20, 19)).startswith(spoken.verdict)
+    assert spoken.next_up == next_up_sentence(sunday)
+    assert speech_at(store, on(20, 19)).endswith(spoken.next_up)
