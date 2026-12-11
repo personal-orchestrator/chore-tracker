@@ -7,11 +7,12 @@ entries of the last report (for "that's wrong").
 import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Any, Literal
 
 from app.catalogue import OTHER, Catalogue, Chore
 from app.extraction import SELF, Extraction, ExtractionError, Extractor
 from app.kids import Kids
+from app.parent_webhook import ParentWebhook, for_parent
 from app.standings import Standings, compute
 from app.standings_speech import standings_speech
 from app.store import Entry, EntryStore
@@ -65,6 +66,7 @@ class Conversation:
     id: str
     kid: str | None = None  # who is speaking: only ever from her answer to "What's your name?"
     last_report_ids: list[int] = field(default_factory=list)
+    last_report_flagged: list[dict[str, Any]] = field(default_factory=list)  # as sent to Home Assistant
     pending: PendingReport | None = None
 
     @property
@@ -81,11 +83,14 @@ def points_text(points: float) -> str:
 
 
 class ChoreTracker:
-    def __init__(self, catalogue: Catalogue, kids: Kids, extractor: Extractor, store: EntryStore):
+    def __init__(
+        self, catalogue: Catalogue, kids: Kids, extractor: Extractor, store: EntryStore, webhook: ParentWebhook
+    ):
         self.catalogue = catalogue
         self.kids = kids
         self.extractor = extractor
         self.store = store
+        self.webhook = webhook
         self.conversations: dict[str, Conversation] = {}
 
     def conversation(self, conversation_id: str) -> Conversation:
@@ -130,7 +135,9 @@ class ChoreTracker:
             return Reply(NOTHING_TO_TAKE_BACK, ANYTHING_ELSE)
         self.store.mark_undone(conversation.last_report_ids)
         logger.info(f"Entries {conversation.last_report_ids} undone")
-        conversation.last_report_ids = []
+        for flagged in conversation.last_report_flagged:  # so the parent's push for it is cleared
+            self.webhook.queue({**flagged, "status": "undone"})
+        conversation.last_report_ids, conversation.last_report_flagged = [], []
         conversation.kid = None  # the name may be what was wrong
         return Reply(TAKEN_BACK, ANYTHING_ELSE)
 
@@ -196,6 +203,13 @@ class ChoreTracker:
         entries = [self.entry(conversation, pending, chore, kid) for chore in pending.chores for kid in chore.kids]
         conversation.last_report_ids = self.store.add(entries)
         logger.info(f"Entries {conversation.last_report_ids} stored")
+        conversation.last_report_flagged = [
+            for_parent(entry_id, entry, self.catalogue.chore_or_other(entry.chore).name)
+            for entry_id, entry in zip(conversation.last_report_ids, entries)
+            if entry.flagged
+        ]
+        for flagged in conversation.last_report_flagged:
+            self.webhook.queue(flagged)
         return Reply(f"Got it. {' '.join(map(self.confirmation, entries))} {ANYTHING_ELSE}", ANYTHING_ELSE)
 
     def reported_chores(self, extraction: Extraction) -> list[ReportedChore]:

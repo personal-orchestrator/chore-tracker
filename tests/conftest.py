@@ -9,6 +9,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -34,6 +35,7 @@ from app.conversation import ChoreTracker
 from app.extraction import Extractor
 from app.kids import Kid, Kids
 from app.main import app, get_tracker, verified_alexa_request
+from app.parent_webhook import ParentWebhook
 from app.store import Entry, EntryStore
 
 CERT_CHAIN_URL = "https://s3.amazonaws.com/echo.api/echo-api-cert.pem"
@@ -201,12 +203,29 @@ def db_path(tmp_path: Path) -> Path:
     return tmp_path / "chores.db"
 
 
+HA_WEBHOOK_URL = "http://home-assistant.test/api/webhook/chores"
+BEARER = {"Authorization": "Bearer test-token"}  # API_TOKEN in tests
+
+
+@pytest.fixture
+def home_assistant() -> list[dict[str, Any]]:
+    """What Home Assistant's webhook received."""
+    return []
+
+
 @pytest.fixture(autouse=True)
-def tracker(llm: FakeLLM, db_path: Path):
+def tracker(llm: FakeLLM, db_path: Path, home_assistant: list[dict[str, Any]]):
     catalogue = load_catalogue(Path("config/catalogue.yaml"))
     kids = Kids(KIDS)
+
+    def receive(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == HA_WEBHOOK_URL
+        home_assistant.append(json.loads(request.content))
+        return httpx.Response(200)
+
+    webhook = ParentWebhook(HA_WEBHOOK_URL, httpx.AsyncClient(transport=httpx.MockTransport(receive)))
     tracker = ChoreTracker(
-        catalogue, kids, Extractor(RunnableLambda(llm), catalogue, kids.placeholders), EntryStore(db_path)
+        catalogue, kids, Extractor(RunnableLambda(llm), catalogue, kids.placeholders), EntryStore(db_path), webhook
     )
     app.dependency_overrides[get_tracker] = lambda: tracker
     yield tracker

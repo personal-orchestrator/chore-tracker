@@ -5,6 +5,7 @@ import statistics
 import time
 from pathlib import Path
 
+import httpx
 import pytest
 from langchain_groq import ChatGroq
 
@@ -14,6 +15,7 @@ from app.config import settings
 from app.conversation import ChoreTracker
 from app.extraction import ExtractionError, Extractor
 from app.kids import Kids
+from app.parent_webhook import ParentWebhook
 from app.store import EntryStore
 from tests.conftest import KIDS
 
@@ -103,7 +105,13 @@ def test_extraction_is_at_least_90_percent_exact_on_chore_and_level(tmp_path: Pa
         reasoning_effort="low",
         max_retries=8,
     )
-    tracker = ChoreTracker(catalogue, kids, Extractor(llm, catalogue, kids.placeholders), EntryStore(tmp_path / "db"))
+    tracker = ChoreTracker(
+        catalogue,
+        kids,
+        Extractor(llm, catalogue, kids.placeholders),
+        EntryStore(tmp_path / "db"),
+        ParentWebhook(None, httpx.AsyncClient()),  # nothing is sent
+    )
 
     misses, seconds = asyncio.run(run_cases(tracker, kids))
 
