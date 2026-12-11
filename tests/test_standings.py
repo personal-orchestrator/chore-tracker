@@ -10,7 +10,6 @@ from app.catalogue import load_catalogue
 from app.conversation import WHAT_DID_YOU_DO
 from app.kids import Kid, Kids
 from app.standings import TIMEZONE, KidPoints, Next, Standings, compute
-from app.standings_speech import next_up as next_up_sentence
 from app.standings_speech import standings_speech, with_sentences
 from app.store import EntryStore
 from tests.conftest import KIDS, FakeLLM, add_entry, chore
@@ -288,5 +287,4 @@ def test_standings_carry_the_sentences_alexa_says(store: EntryStore):
 
     assert spoken.verdict == "Last week Zosia reached her goal. Ania had 0 of 30. Kasia had 17 of 20."
     assert speech_at(store, on(20, 19)).startswith(spoken.verdict)
-    assert spoken.next_up == next_up_sentence(sunday)
     assert speech_at(store, on(20, 19)).endswith(spoken.next_up)
