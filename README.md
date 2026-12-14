@@ -1,0 +1,69 @@
+# chore-tracker
+
+The girls report the chores they did to an Alexa custom skill; this service records them. Plan:
+`docs/plans/chore-tracker.md` in the `personal-orchestrator/.github` repository.
+
+## Endpoints
+
+- `POST /alexa` — the skill endpoint, the only one on the public Funnel ingress. Every request is checked
+  before anything else (`app/alexa_verification.py`): the skill id, a timestamp within 150 seconds, and
+  Amazon's signature over the body with a certificate chain from `s3.amazonaws.com/echo.api/` that is valid
+  for `echo-api.amazon.com` and chains to a root in `certifi`. Anything else gets 400.
+
+A report ("Zosia made scrambled eggs") goes through `app/conversation.py`, which knows nothing about Alexa
+(`app/alexa.py` is the adapter): the girls' names are swapped for "Girl A/B/C" (`app/kids.py`), one Groq call
+extracts the chores (`app/extraction.py`), code applies the level rules and the catalogue's points, and the
+entries go into SQLite (`app/store.py`, table `entries`). "I" is the speaker: her name is asked for (twice at most)
+unless the conversation already knows it. A name that is not one of the girls drops the report and asks her to say it
+again with the names. A missing meal or cleanup detail is asked once, and after the last answer a second Groq call
+reads the report again with the answers. "that's wrong" marks the last report `undone`. Conversation state is in memory, per Alexa session.
+
+Amazon's `ask-sdk-webservice-support` verifier was the first choice; it does not import on current OpenSSL
+(its `oscrypto` dependency fails to detect the libcrypto version), so the checks are written with
+`cryptography` as the plan's fallback.
+
+## Configuration
+
+Environment variables (or `.env`, gitignored):
+
+| Variable | |
+|---|---|
+| `ALEXA_SKILL_ID` | required; requests for any other skill are rejected |
+| `GROQ_API_KEY` | required |
+| `GROQ_MODEL` | default `openai/gpt-oss-120b`, called with low reasoning effort |
+| `KIDS_PATH` | default `/secrets/kids.yaml`, from the Secret |
+| `CATALOGUE_PATH` | default `config/catalogue.yaml` |
+| `DATA_DIR` | default `/data`; holds `chores.db` |
+| `LOG_LEVEL` | default `INFO`, which logs names that were not recognised, so a parent can add the spelling; `DEBUG` also logs every report Alexa heard, for the Story 1 session |
+
+`kids.yaml` (gitignored; the girls' real names never go into git):
+
+```yaml
+- name: Zosia            # invented example
+  born: 2014-05-02       # "Girl A" is the oldest
+  aliases: [Zosienka, Sosia]   # nicknames, and the spellings Alexa produces; keep in step with KID_NAME
+```
+
+`config/catalogue.yaml` is the chore catalogue, edited here.
+
+## The Alexa skill
+
+`skill-package/interaction-model.json` is pasted into the developer console's JSON editor. Its `KID_NAME`
+values are invented placeholders: the girls' real names, nicknames and the spellings Alexa produces for them
+are typed into the console only, never committed.
+
+## Backup
+
+`python -m app.backup /data/chores.db /data/backup` writes `chores-<date>.db` with `VACUUM INTO` and keeps the
+last 14. Run it nightly at 03:00 (a CronJob on the same hostPath), before the house backup copies that folder.
+**Not scheduled yet:** the CronJob belongs to the `k3s-manifests` app, which is still to be written (Story 1).
+
+## Development
+
+```
+uv run pytest
+uv run ruff check
+uv run mypy
+GROQ_API_KEY=... uv run pytest -m eval   # 40 reports against real Groq; costs API calls
+./build_image.sh
+```
