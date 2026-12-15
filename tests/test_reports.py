@@ -30,6 +30,7 @@ def test_a_meal_is_stored_with_its_level_and_points_and_the_session_stays_open(s
     [entry] = stored(db_path)
     assert (entry["kid"], entry["chore"], entry["level"], entry["points"]) == ("Zosia", "meal", "medium", 4)
     assert entry["status"] == "ok"
+    assert "T" in entry["created_at"] and entry["created_at"].endswith("+00:00")  # ISO 8601 text, UTC
     assert entry["said_text"] == "Zosia made scrambled eggs for everyone"
     assert (
         speech(response)

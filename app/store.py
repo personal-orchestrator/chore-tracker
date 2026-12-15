@@ -22,7 +22,7 @@ class Entry:
     id: int | None = None  # assigned by SQLite when stored
 
 
-COLUMNS = [field.name for field in fields(Entry) if field.name != "id"]
+COLUMNS = [field.name for field in fields(Entry)]
 
 
 def to_row(entry: Entry) -> dict[str, object]:
@@ -31,9 +31,8 @@ def to_row(entry: Entry) -> dict[str, object]:
 
 
 def from_row(row: sqlite3.Row) -> Entry:
-    return Entry(
-        **dict(row) | {"created_at": datetime.fromisoformat(row["created_at"]), "flagged": bool(row["flagged"])}
-    )
+    values = dict(row) | {"created_at": datetime.fromisoformat(row["created_at"]), "flagged": bool(row["flagged"])}
+    return Entry(**values)
 
 
 class EntryStore:
@@ -50,6 +49,7 @@ class EntryStore:
     @contextmanager
     def connection(self) -> Iterator[sqlite3.Connection]:
         with closing(sqlite3.connect(self.path)) as conn, conn:
+            conn.row_factory = sqlite3.Row
             yield conn
 
     def add(self, entries: list[Entry]) -> list[int]:
@@ -61,7 +61,6 @@ class EntryStore:
     def counted(self) -> list[Entry]:
         """Every entry that counts (status ok), oldest first: a few thousand rows a year, so standings read them all."""
         with self.connection() as conn:
-            conn.row_factory = sqlite3.Row
             rows = conn.execute("SELECT * FROM entries WHERE status = 'ok' ORDER BY id").fetchall()
         return [from_row(row) for row in rows]
 
