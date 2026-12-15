@@ -7,6 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     alexa_skill_id: str
     groq_api_key: SecretStr
+    api_token: SecretStr  # Home Assistant's bearer token for /standings
     groq_model: str = "openai/gpt-oss-120b"
     catalogue_path: Path = Path("config/catalogue.yaml")
     kids_path: Path = Path("/secrets/kids.yaml")  # names and birth dates: from the Secret, never from git

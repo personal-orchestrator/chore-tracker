@@ -12,7 +12,7 @@
           "samples": ["that {report}", "report {report}", "I {report}", "we {report}"]
         },
         {"name": "UndoIntent", "slots": [], "samples": ["that's wrong", "that is wrong", "undo", "wrong"]},
-        {"name": "StandingsIntent", "slots": [], "samples": ["who needs to do more", "who should do more", "how are we doing"]},
+        {"name": "StandingsIntent", "slots": [], "samples": ["who's next", "who is next", "how are we doing"]},
         {"name": "AMAZON.CancelIntent", "samples": []},
         {"name": "AMAZON.HelpIntent", "samples": []},
         {"name": "AMAZON.StopIntent", "samples": []},

@@ -6,7 +6,7 @@
 #   points     1 point is about 5 minutes of real work. Compare chores with each other,
 #              not with a clock: if sorting laundry feels three times the work of setting the table,
 #              give it three times the points.
-#   min_age    only decides which chore the app SUGGESTS to the girl who needs to do more. Whatever a girl reports is
+#   min_age    only decides which chore the app SUGGESTS to the girl who is next. Whatever a girl reports is
 #              recorded at any age. null = never suggested.
 #   levels     for chores whose effort varies. The AI picks the level from the "means" text, so write
 #              it as examples a child's sentence can be matched against. Level numbers start at 1.
@@ -14,6 +14,11 @@
 #              levels but no follow_up get level 1 when unclear.
 #   id         used in the stored data. Do not rename an id once it has been used; add a new one
 #              instead. Changing points is fine: it affects new entries only.
+
+# The family's goal for a calendar month, all three together (plan: Goals). Dated: a new date and number when
+# the family changes it, so a month already judged keeps its goal. A month starting before the first date has none.
+family_monthly_goals:
+  2027-01-01: 300
 
 chores:
 

@@ -14,8 +14,13 @@ class Application(AlexaModel):
     application_id: str
 
 
+class Device(AlexaModel):
+    supported_interfaces: dict[str, Any] = {}
+
+
 class System(AlexaModel):
     application: Application
+    device: Device | None = None
     person: dict[str, Any] | None = None  # present when Alexa recognised the speaker's voice
 
 
@@ -78,6 +83,11 @@ class AlexaRequest(AlexaModel):
     context: Context
     session: Session | None = None  # absent on System.ExceptionEncountered
     request: Request
+
+    @property
+    def has_screen(self) -> bool:
+        device = self.context.system.device
+        return device is not None and "Alexa.Presentation.APL" in device.supported_interfaces
 
     def slot_value(self, slot_name: str) -> str | None:
         if self.request.intent is None or slot_name not in self.request.intent.slots:
