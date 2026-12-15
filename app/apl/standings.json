@@ -1,0 +1,69 @@
+{
+  "type": "APL",
+  "version": "2023.2",
+  "theme": "dark",
+  "mainTemplate": {
+    "parameters": ["standings"],
+    "items": [
+      {
+        "type": "Container",
+        "width": "100vw",
+        "height": "100vh",
+        "paddingLeft": "5vw",
+        "paddingRight": "5vw",
+        "paddingTop": "3vh",
+        "items": [
+          {
+            "type": "Container",
+            "data": "${standings.bars}",
+            "items": [
+              {
+                "type": "Container",
+                "paddingTop": "1.5vh",
+                "items": [
+                  {"type": "Text", "text": "${data.label}", "fontSize": "26dp"},
+                  {
+                    "type": "Frame",
+                    "when": "${data.percent != null}",
+                    "width": "100%",
+                    "height": "2.5vh",
+                    "borderRadius": "1vh",
+                    "backgroundColor": "#333333",
+                    "item": {
+                      "type": "Frame",
+                      "width": "${data.percent}%",
+                      "height": "100%",
+                      "borderRadius": "1vh",
+                      "backgroundColor": "${data.reached ? '#2E7D32' : '#1E88E5'}"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "Container",
+            "data": "${standings.verdicts}",
+            "paddingTop": "2vh",
+            "items": [{"type": "Text", "text": "${data}", "fontSize": "22dp", "color": "#CCCCCC"}]
+          },
+          {
+            "type": "Container",
+            "data": "${standings.entries}",
+            "paddingTop": "2vh",
+            "items": [
+              {
+                "type": "Text",
+                "text": "${data.text}",
+                "fontSize": "20dp",
+                "color": "${data.highlighted ? '#FFD54F' : '#999999'}",
+                "fontWeight": "${data.highlighted ? 'bold' : 'normal'}"
+              }
+            ]
+          },
+          {"type": "Text", "text": "${standings.next}", "fontSize": "30dp", "fontWeight": "bold", "paddingTop": "2vh"}
+        ]
+      }
+    ]
+  }
+}

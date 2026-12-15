@@ -1,7 +1,8 @@
+from datetime import date
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, PositiveInt, model_validator
 
 OTHER = "other"
 
@@ -21,9 +22,14 @@ class Chore(BaseModel):
     levels: list[Level] = []
     follow_up: str | None = None
 
+    def old_enough_for(self, age: int) -> bool:
+        """Old enough to be suggested to her; min_age None: never suggested."""
+        return self.min_age is not None and self.min_age <= age
+
 
 class Catalogue(BaseModel):
     chores: list[Chore]
+    family_monthly_goals: dict[date, PositiveInt]  # from the month starting on or after each date (plan: Goals)
 
     @model_validator(mode="after")
     def has_other(self) -> "Catalogue":
