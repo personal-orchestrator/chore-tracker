@@ -64,6 +64,12 @@ class EntryStore:
             rows = conn.execute("SELECT * FROM entries WHERE status = 'ok' ORDER BY id").fetchall()
         return [from_row(row) for row in rows]
 
+    def reject(self, entry_id: int) -> bool:
+        """A parent's Reject: only an entry that counts can be rejected."""
+        with self.connection() as conn:
+            cursor = conn.execute("UPDATE entries SET status = 'rejected' WHERE id = ? AND status = 'ok'", (entry_id,))
+            return cursor.rowcount == 1
+
     def mark_undone(self, ids: list[int]) -> None:
         with self.connection() as conn:
             conn.executemany("UPDATE entries SET status = 'undone' WHERE id = ?", [(entry_id,) for entry_id in ids])

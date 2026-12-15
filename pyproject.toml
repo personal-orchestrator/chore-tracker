@@ -7,6 +7,7 @@ dependencies = [
     "certifi>=2026.11.20",
     "cryptography>=51.0.1",
     "fastapi>=0.165.2",
+    "httpx>=0.29.0",
     "langchain-core>=1.9.2",
     "langchain-groq>=1.2.1",
     "pydantic-settings>=2.16.4",
@@ -21,7 +22,6 @@ markers = ["eval: runs against the real Groq model (real API calls, GROQ_API_KEY
 
 [dependency-groups]
 dev = [
-    "httpx>=0.29.0",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "python-dotenv>=1.2.4",
