@@ -3,7 +3,7 @@
 import math
 from datetime import datetime
 
-from app.standings import TIMEZONE, KidPoints, Month, Standings
+from app.standings import TIMEZONE, KidPoints, Month, Standings, with_goals
 
 
 def whole(points: float) -> int:
@@ -29,7 +29,7 @@ def kid_sentence(kid: KidPoints) -> str:
 
 
 def week_verdict(kids: list[KidPoints]) -> str:
-    judged = [kid for kid in kids if kid.goal is not None]
+    judged = with_goals(kids)
     if not judged:
         return ""
     reached = [kid.name for kid in judged if kid.reached]

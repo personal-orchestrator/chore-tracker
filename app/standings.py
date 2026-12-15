@@ -32,6 +32,10 @@ class KidPoints(BaseModel):
     goal: int | None  # None: no goal in force yet, so no verdict
     reached: bool | None
 
+    @property
+    def behind(self) -> bool:
+        return self.goal is not None and not self.reached
+
 
 class LastEntry(BaseModel):
     chore: str
@@ -82,6 +86,11 @@ class Standings(BaseModel):
     next: Next | None  # None: all three reached their goals
     kids: list[KidStanding]
     recent: list[RecentEntry]
+
+
+def with_goals(kids: list[KidPoints]) -> list[KidPoints]:
+    """The girls a verdict is given for."""
+    return [kid for kid in kids if kid.goal is not None]
 
 
 def in_force(goals: Mapping[date, int | None], start: date) -> int | None:
@@ -148,9 +157,7 @@ def compute(entries: list[CountedEntry], kids: Kids, catalogue: Catalogue, now: 
         done_today = {e.chore for e in entries if local_day(e) == today}
         last_done = {e.chore: e.at for e in entries if e.kid == kid.name}
         age = kid.age_on(today)
-        suitable = [
-            c for c in catalogue.chores if c.min_age is not None and c.min_age <= age and c.id not in done_today
-        ]
+        suitable = [c for c in catalogue.chores if c.suits(age) and c.id not in done_today]
         chore = min(suitable, key=lambda c: last_done.get(c.id, never), default=None)
         return chore.name if chore else None
 
@@ -159,7 +166,7 @@ def compute(entries: list[CountedEntry], kids: Kids, catalogue: Catalogue, now: 
     def whos_next() -> Next | None:
         """The lowest progress below her goal; ties to the oldest last entry (never first), then to the older girl, as
         min() keeps the first of equals and the girls are oldest first."""
-        behind = [(kid, s) for kid, s in this_week if s.goal is not None and not s.reached]
+        behind = [(kid, s) for kid, s in this_week if s.behind]
         if not behind:
             return None
         kid, _ = min(behind, key=lambda pair: pair[1].progress(never))
