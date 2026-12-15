@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from app.catalogue import Catalogue
 from app.kids import Kid, Kids
-from app.store import CountedEntry
+from app.store import Entry
 
 TIMEZONE = ZoneInfo("Europe/Warsaw")
 FIRST_DAY_OF_WEEK = 6  # Sunday, as date.weekday() counts: the rewards are talked over on Sunday
@@ -111,11 +111,11 @@ def month_of(day: date) -> Period:
     return Period(start=start, end=next_month - timedelta(days=1))
 
 
-def local_day(entry: CountedEntry) -> date:
-    return entry.at.astimezone(TIMEZONE).date()
+def local_day(entry: Entry) -> date:
+    return entry.created_at.astimezone(TIMEZONE).date()
 
 
-def points_in(entries: list[CountedEntry], period: Period, kid: str | None = None) -> float:
+def points_in(entries: list[Entry], period: Period, kid: str | None = None) -> float:
     total = sum(e.points for e in entries if period.contains(local_day(e)) and (kid is None or e.kid == kid))
     return round(total, 1)
 
@@ -124,7 +124,7 @@ def reached(points: float, goal: int | None) -> bool | None:
     return None if goal is None else points >= goal
 
 
-def compute(entries: list[CountedEntry], kids: Kids, catalogue: Catalogue, now: datetime) -> Standings:
+def compute(entries: list[Entry], kids: Kids, catalogue: Catalogue, now: datetime) -> Standings:
     today = now.astimezone(TIMEZONE).date()
     week, month = week_of(today), month_of(today)
     last_week, last_month = week_of(week.start - timedelta(days=1)), month_of(month.start - timedelta(days=1))
@@ -138,16 +138,18 @@ def compute(entries: list[CountedEntry], kids: Kids, catalogue: Catalogue, now: 
         points, goal = points_in(entries, period), in_force(catalogue.family_monthly_goals, period.start)
         return Month(start=period.start, end=period.end, points=points, goal=goal, reached=reached(points, goal))
 
-    def last_entry(kid: Kid) -> CountedEntry | None:
+    def last_entry(kid: Kid) -> Entry | None:
         return next((e for e in reversed(entries) if e.kid == kid.name), None)
 
-    def chore_name(entry: CountedEntry) -> str:
+    def chore_name(entry: Entry) -> str:
         return catalogue.chore_or_other(entry.chore).name
 
     def standing(kid: Kid) -> KidStanding:
         entry = last_entry(kid)
         last = (
-            LastEntry(chore=chore_name(entry), points=entry.points, at=entry.at.astimezone(TIMEZONE)) if entry else None
+            LastEntry(chore=chore_name(entry), points=entry.points, at=entry.created_at.astimezone(TIMEZONE))
+            if entry
+            else None
         )
         return KidStanding(**kid_points(kid, week).model_dump(), last_entry=last)
 
@@ -155,7 +157,7 @@ def compute(entries: list[CountedEntry], kids: Kids, catalogue: Catalogue, now: 
         """The chore she is old enough for and did longest ago (never first), and nobody did today; ties in catalogue
         order."""
         done_today = {e.chore for e in entries if local_day(e) == today}
-        last_done = {e.chore: e.at for e in entries if e.kid == kid.name}
+        last_done = {e.chore: e.created_at for e in entries if e.kid == kid.name}
         age = kid.age_on(today)
         suitable = [c for c in catalogue.chores if c.old_enough_for(age) and c.id not in done_today]
         chore = min(suitable, key=lambda c: last_done.get(c.id, never), default=None)
@@ -192,9 +194,9 @@ def compute(entries: list[CountedEntry], kids: Kids, catalogue: Catalogue, now: 
                 detail=e.detail,
                 points=e.points,
                 flagged=e.flagged,
-                at=e.at.astimezone(TIMEZONE),
+                at=e.created_at.astimezone(TIMEZONE),
             )
             for e in entries
-            if e.at >= now - RECENT
+            if e.created_at >= now - RECENT
         ],
     )

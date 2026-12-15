@@ -218,7 +218,7 @@ def add_entry(
 ) -> None:
     """An entry as reports leave it, for tests about what is done with entries."""
     entry = Entry(
-        created_at=(at or datetime.now(UTC)).astimezone(UTC).isoformat(),
+        created_at=(at or datetime.now(UTC)).astimezone(UTC),
         kid=kid,
         chore=chore,
         detail="",

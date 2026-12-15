@@ -227,7 +227,7 @@ class ChoreTracker:
         full = level.points if level else chore.points if chore else 0
         points = round(full / len(reported.kids), 1)  # a chore done together is split: points mean effort
         return Entry(
-            created_at=datetime.now(UTC).isoformat(),
+            created_at=datetime.now(UTC),
             kid=kid,
             chore=chore.id if chore else SELF,
             detail=reported.detail,
