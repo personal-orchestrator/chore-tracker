@@ -22,6 +22,9 @@ class Period(BaseModel):
     start: date = Field(serialization_alias="from")
     end: date = Field(serialization_alias="to")
 
+    def contains(self, day: date) -> bool:
+        return self.start <= day <= self.end
+
 
 class KidPoints(BaseModel):
     name: str
@@ -38,6 +41,11 @@ class LastEntry(BaseModel):
 
 class KidStanding(KidPoints):
     last_entry: LastEntry | None
+
+    def progress(self, never: datetime) -> tuple[float, datetime]:
+        """How far she is towards her goal, then when she last reported: the order for who's next."""
+        assert self.goal is not None  # only girls with a goal are compared
+        return self.points / self.goal, self.last_entry.at if self.last_entry else never
 
 
 class ClosedWeek(Period):
@@ -99,22 +107,12 @@ def local_day(entry: CountedEntry) -> date:
 
 
 def points_in(entries: list[CountedEntry], period: Period, kid: str | None = None) -> float:
-    total = sum(e.points for e in entries if period.start <= local_day(e) <= period.end and kid in (None, e.kid))
+    total = sum(e.points for e in entries if period.contains(local_day(e)) and (kid is None or e.kid == kid))
     return round(total, 1)
 
 
 def reached(points: float, goal: int | None) -> bool | None:
     return None if goal is None else points >= goal
-
-
-def progress(standing: KidStanding, never: datetime) -> tuple[float, datetime]:
-    """How far she is towards her goal, then when she last reported: the order for who's next."""
-    assert standing.goal is not None  # only girls with a goal are compared
-    return standing.points / standing.goal, standing.last_entry.at if standing.last_entry else never
-
-
-def age_on(kid: Kid, day: date) -> int:
-    return day.year - kid.born.year - ((day.month, day.day) < (kid.born.month, kid.born.day))
 
 
 def compute(entries: list[CountedEntry], kids: Kids, catalogue: Catalogue, now: datetime) -> Standings:
@@ -149,7 +147,7 @@ def compute(entries: list[CountedEntry], kids: Kids, catalogue: Catalogue, now: 
         order."""
         done_today = {e.chore for e in entries if local_day(e) == today}
         last_done = {e.chore: e.at for e in entries if e.kid == kid.name}
-        age = age_on(kid, today)
+        age = kid.age_on(today)
         suitable = [
             c for c in catalogue.chores if c.min_age is not None and c.min_age <= age and c.id not in done_today
         ]
@@ -164,7 +162,7 @@ def compute(entries: list[CountedEntry], kids: Kids, catalogue: Catalogue, now: 
         behind = [(kid, s) for kid, s in this_week if s.goal is not None and not s.reached]
         if not behind:
             return None
-        kid, _ = min(behind, key=lambda pair: progress(pair[1], never))
+        kid, _ = min(behind, key=lambda pair: pair[1].progress(never))
         return Next(kid=kid.name, chore=suggestion(kid))
 
     return Standings(
