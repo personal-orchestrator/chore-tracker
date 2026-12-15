@@ -22,7 +22,7 @@ class Chore(BaseModel):
     levels: list[Level] = []
     follow_up: str | None = None
 
-    def suits(self, age: int) -> bool:
+    def old_enough_for(self, age: int) -> bool:
         """Old enough to be suggested to her; min_age None: never suggested."""
         return self.min_age is not None and self.min_age <= age
 

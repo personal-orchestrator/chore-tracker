@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from app.conversation import points_text
-from app.standings import Standings, with_goals
+from app.standings import Standings, judged_kids
 from app.standings_speech import next_up, score
 
 DOCUMENT = json.loads((Path(__file__).parent / "apl" / "standings.json").read_text())
@@ -30,7 +30,7 @@ def bar(name: str, points: float, goal: int | None, reached: bool | None) -> dic
 
 def verdicts(standings: Standings) -> list[str]:
     lines = []
-    judged = with_goals(standings.last_week.kids)
+    judged = judged_kids(standings.last_week.kids)
     if judged:
         lines.append(
             "Last week: " + "  ".join(f"{kid.name} {ticked(kid.points, kid.goal, kid.reached)}" for kid in judged)

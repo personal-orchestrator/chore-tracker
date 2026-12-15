@@ -3,7 +3,7 @@
 import math
 from datetime import datetime
 
-from app.standings import TIMEZONE, KidPoints, Month, Standings, with_goals
+from app.standings import TIMEZONE, KidPoints, Month, Standings, judged_kids
 
 
 def whole(points: float) -> int:
@@ -29,7 +29,7 @@ def kid_sentence(kid: KidPoints) -> str:
 
 
 def week_verdict(kids: list[KidPoints]) -> str:
-    judged = with_goals(kids)
+    judged = judged_kids(kids)
     if not judged:
         return ""
     reached = [kid.name for kid in judged if kid.reached]
@@ -68,9 +68,14 @@ def with_sentences(standings: Standings) -> SpokenStandings:
     return SpokenStandings(**dict(standings), verdict=verdict(standings), next_up=next_up(standings))
 
 
+def rewards_day(standings: Standings, now: datetime) -> bool:
+    """The first day of the week, when the rewards are talked over."""
+    return now.astimezone(TIMEZONE).date() == standings.week.start
+
+
 def standings_speech(standings: Standings, now: datetime) -> str:
     """On the first day of the week, the rewards are talked over: the verdict comes first."""
-    parts = [verdict(standings)] if now.astimezone(TIMEZONE).date() == standings.week.start else []
+    parts = [verdict(standings)] if rewards_day(standings, now) else []
     parts.extend(kid_sentence(kid) for kid in standings.kids)
     parts.append(f"The family has {score(standings.month.points, standings.month.goal)} this month.")
     parts.append(next_up(standings))

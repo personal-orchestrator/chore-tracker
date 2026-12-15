@@ -88,7 +88,7 @@ class Standings(BaseModel):
     recent: list[RecentEntry]
 
 
-def with_goals(kids: list[KidPoints]) -> list[KidPoints]:
+def judged_kids(kids: list[KidPoints]) -> list[KidPoints]:
     """The girls a verdict is given for."""
     return [kid for kid in kids if kid.goal is not None]
 
@@ -157,7 +157,7 @@ def compute(entries: list[CountedEntry], kids: Kids, catalogue: Catalogue, now: 
         done_today = {e.chore for e in entries if local_day(e) == today}
         last_done = {e.chore: e.at for e in entries if e.kid == kid.name}
         age = kid.age_on(today)
-        suitable = [c for c in catalogue.chores if c.suits(age) and c.id not in done_today]
+        suitable = [c for c in catalogue.chores if c.old_enough_for(age) and c.id not in done_today]
         chore = min(suitable, key=lambda c: last_done.get(c.id, never), default=None)
         return chore.name if chore else None
 

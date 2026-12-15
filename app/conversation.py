@@ -77,7 +77,7 @@ def unique(names: list[str]) -> list[str]:
 
 
 def unusual(chore: Chore | None, points: float) -> bool:
-    """For the parent to look at at once (plan: Parents' side); a chore for herself (None) is not."""
+    """For the parent to see at once (plan: Parents' side); a chore for herself (None) is not."""
     return chore is not None and (chore.id == OTHER or points > FLAG_ABOVE_POINTS)
 
 
