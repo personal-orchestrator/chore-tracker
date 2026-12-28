@@ -45,6 +45,9 @@ class EntryStore:
                 "extraction_json TEXT NOT NULL, status TEXT NOT NULL, flagged INTEGER NOT NULL, "
                 "alexa_session_id TEXT NOT NULL)"
             )
+            if "flagged" not in {row["name"] for row in conn.execute("PRAGMA table_info(entries)")}:
+                # The database in use since 2026-12-15 was created before this column
+                conn.execute("ALTER TABLE entries ADD COLUMN flagged INTEGER NOT NULL DEFAULT 0")
 
     @contextmanager
     def connection(self) -> Iterator[sqlite3.Connection]:
