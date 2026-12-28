@@ -11,6 +11,21 @@
           ],
           "samples": ["that {report}", "report {report}", "I {report}", "we {report}"]
         },
+        {
+          "name": "GirlAReportIntent",
+          "slots": [{"name": "report", "type": "AMAZON.SearchQuery"}],
+          "samples": ["Zosia {report}", "Zosienka {report}"]
+        },
+        {
+          "name": "GirlBReportIntent",
+          "slots": [{"name": "report", "type": "AMAZON.SearchQuery"}],
+          "samples": ["Ania {report}", "Anya {report}"]
+        },
+        {
+          "name": "GirlCReportIntent",
+          "slots": [{"name": "report", "type": "AMAZON.SearchQuery"}],
+          "samples": ["Kasia {report}", "Kasha {report}"]
+        },
         {"name": "UndoIntent", "slots": [], "samples": ["that's wrong", "that is wrong", "undo", "wrong"]},
         {"name": "StandingsIntent", "slots": [], "samples": ["who's next", "who is next", "how are we doing"]},
         {"name": "AMAZON.CancelIntent", "samples": []},

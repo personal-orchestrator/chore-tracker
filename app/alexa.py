@@ -2,6 +2,7 @@
 
 import logging
 from datetime import UTC, datetime
+from string import ascii_uppercase
 from typing import Any
 
 from app.alexa_models import AlexaRequest
@@ -11,6 +12,8 @@ from app.standings_screen import render
 logger = logging.getLogger(__name__)
 
 BYE = "Bye!"
+# "Zosia {report}": Alexa allows no name slot next to free text, so each girl has an intent with her name as fixed words
+NAMED_REPORT_INTENTS = {f"Girl{letter}ReportIntent": f"Girl {letter}" for letter in ascii_uppercase}
 ENDING_INTENTS = {"AMAZON.StopIntent", "AMAZON.CancelIntent", "AMAZON.NoIntent"}
 
 
@@ -43,8 +46,11 @@ async def reply_to(tracker: ChoreTracker, alexa_request: AlexaRequest, session_i
     request = alexa_request.request
     if request.type == "LaunchRequest" or request.intent is None or request.intent.name == "StandingsIntent":
         return tracker.standings_reply(session_id, datetime.now(UTC))
-    if request.intent.name == "ReportIntent":
+    name = tracker.kids.name_of(NAMED_REPORT_INTENTS.get(request.intent.name, ""))
+    if request.intent.name == "ReportIntent" or name:
         heard = alexa_request.slot_value("kid") or alexa_request.slot_value("report") or ""
+        if name:
+            heard = f"{name} {heard}".strip()
         # For the Story 1 session with the girls (LOG_LEVEL=DEBUG): what Alexa heard, and whether it knew the voice
         recognised = alexa_request.context.system.person is not None
         logger.debug(f"Alexa heard {heard!r}, recognised person: {recognised}")

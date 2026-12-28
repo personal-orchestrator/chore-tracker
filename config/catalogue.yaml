@@ -72,19 +72,19 @@ chores:
 
   - id: meal_cleanup
     name: Clean up after a meal
-    means: Clean up after breakfast, supper or a snack.
+    means: Clean up after breakfast, supper or a snack, or clean or tidy the kitchen.
     min_age: 8
-    follow_up: Cleaning up after what?
+    follow_up: Was it a small, normal or big clean-up?
     levels:
-      - name: light
+      - name: small
         points: 2
-        means: After a cold meal or a snack - clear the table and wipe it.
+        means: She says small, light or quick. Or after a cold meal or a snack - clear the table and wipe it.
       - name: normal
         points: 3
-        means: After a family breakfast or supper - clear, wipe, put the food away, sweep under the table.
-      - name: heavy
+        means: She says normal or medium. Or after a family breakfast or supper - clear, wipe, put the food away, sweep under the table.
+      - name: big
         points: 5
-        means: After a cooked meal - everything in normal, plus pans, the stove top and the counters.
+        means: She says big, heavy or large. Or after a cooked meal - everything in normal, plus pans, the stove top and the counters.
 
   - id: shopping_unpack
     name: Unpack the shopping
@@ -177,6 +177,7 @@ chores:
     name: Something else
     means: Any household chore not listed above.
     min_age: null
+    follow_up: Was it a quick job, some effort or a big job?
     levels:
       - name: quick
         points: 1
