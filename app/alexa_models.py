@@ -76,6 +76,7 @@ class Request(AlexaModel):
     type: str
     timestamp: AwareDatetime
     intent: Intent | None = None
+    reason: str | None = None  # why the session ended; on SessionEndedRequest
     error: dict[str, Any] | None = None  # why Alexa rejected a response; on SessionEndedRequest with reason ERROR
 
 

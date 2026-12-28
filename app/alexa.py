@@ -1,5 +1,6 @@
 """The Alexa adapter: Alexa's request JSON into calls on the ChoreTracker, and its Reply back into Alexa's JSON."""
 
+import json
 import logging
 from datetime import UTC, datetime
 from string import ascii_uppercase
@@ -8,6 +9,7 @@ from typing import Any
 from app.alexa_models import AlexaRequest
 from app.conversation import ChoreTracker, Reply
 from app.standings_screen import render
+from app.store import Turn
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +42,19 @@ async def respond(tracker: ChoreTracker, alexa_request: AlexaRequest) -> dict[st
         highlighted = tracker.conversation(session_id).last_report_ids
         response["response"]["directives"] = [render(tracker.standings(datetime.now(UTC)), highlighted)]
     return response
+
+
+def turn(alexa_request: AlexaRequest, response: dict[str, Any]) -> Turn:
+    request = alexa_request.request
+    slots = request.intent.slots if request.intent else {}
+    return Turn(
+        created_at=datetime.now(UTC),
+        alexa_session_id=alexa_request.session.session_id if alexa_request.session else None,
+        request=request.intent.name if request.intent else request.type,
+        heard=json.dumps({name: slot.value for name, slot in slots.items() if slot.value}, ensure_ascii=False),
+        ended_because=request.reason,
+        reply=response["response"].get("outputSpeech", {}).get("text", ""),
+    )
 
 
 async def reply_to(tracker: ChoreTracker, alexa_request: AlexaRequest, session_id: str) -> Reply:

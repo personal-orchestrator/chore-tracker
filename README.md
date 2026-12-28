@@ -66,6 +66,16 @@ are typed into the console only, never committed. The same goes for the samples 
 `GirlBReportIntent` and `GirlCReportIntent`, which catch "Zosia made breakfast": replace the invented names with each
 girl's name, nicknames and spellings. Alexa allows no name slot next to free text, hence an intent per girl.
 
+## Transcripts
+
+Every request from Alexa is kept for 90 days in the table `turns` of `chores.db`: the intent Alexa chose, the words it
+heard by slot, why it ended the session, and our reply. The nightly backups hold them up to 14 days longer. For words that matched no intent
+(`AMAZON.FallbackIntent`) Alexa sends no text; look in the Alexa app's voice history at that time.
+
+```sql
+SELECT created_at, request, heard, ended_because, reply FROM turns ORDER BY id DESC LIMIT 50;
+```
+
 ## Backup
 
 `python -m app.backup /data/chores.db /data/backup` writes `chores-<date>.db` with `VACUUM INTO` and keeps the

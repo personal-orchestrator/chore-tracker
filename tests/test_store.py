@@ -1,9 +1,11 @@
+import json
 import sqlite3
 from contextlib import closing
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from app.store import EntryStore
-from tests.conftest import add_entry
+from app.store import EntryStore, Turn
+from tests.conftest import FakeLLM, add_entry, alexa_body, chore
 
 
 def test_a_database_from_before_flagged_keeps_its_entries_and_takes_new_ones(tmp_path: Path):
@@ -24,3 +26,33 @@ def test_a_database_from_before_flagged_keeps_its_entries_and_takes_new_ones(tmp
     add_entry(store, "Ania", "table_set", 1)
 
     assert [(e.kid, e.points, e.flagged) for e in store.counted()] == [("Zosia", 6, False), ("Ania", 1, False)]
+
+
+def turns(db_path: Path) -> list[tuple[str, str, str | None, str]]:
+    with closing(sqlite3.connect(db_path)) as conn:
+        return conn.execute("SELECT request, heard, ended_because, reply FROM turns ORDER BY id").fetchall()
+
+
+def test_every_turn_is_kept_with_what_alexa_heard_and_our_reply(client, say, llm: FakeLLM, db_path: Path):
+    llm.reply(chore([], "table_set"))
+    say("set the table")
+    say(kid="Kasha", kid_resolved_to="Kasia")
+    not_understood = say(intent="AMAZON.FallbackIntent")
+    ended = json.loads(alexa_body(intent=None))
+    ended["request"] |= {"type": "SessionEndedRequest", "reason": "EXCEEDED_MAX_REPROMPTS"}
+    client.post("/alexa", json=ended)
+
+    report, name, fallback, end = turns(db_path)
+    assert report == ("ReportIntent", '{"report": "set the table"}', None, "What's your name?")
+    assert name[:2] == ("ReportIntent", '{"kid": "Kasha"}')  # as heard, not as resolved
+    assert fallback == ("AMAZON.FallbackIntent", "{}", None, not_understood["outputSpeech"]["text"])
+    assert end == ("SessionEndedRequest", "{}", "EXCEEDED_MAX_REPROMPTS", "")
+
+
+def test_turns_older_than_90_days_are_deleted(db_path: Path):
+    store = EntryStore(db_path)
+    now = datetime.now(UTC)
+    for days in (91, 89, 0):
+        store.add_turn(Turn(now - timedelta(days=days), "s", f"{days} days ago", "{}", None, ""))
+
+    assert [turn[0] for turn in turns(db_path)] == ["89 days ago", "0 days ago"]
