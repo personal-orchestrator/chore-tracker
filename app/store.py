@@ -35,6 +35,20 @@ class Turn:
 
 
 KEEP_TURNS = timedelta(days=90)
+# The schema, one change at a time and never edited once deployed: a database runs the ones after its user_version
+MIGRATIONS = [
+    # IF NOT EXISTS: the database in use since 2026-12-15 has this table from before migrations were counted
+    (
+        "CREATE TABLE IF NOT EXISTS entries (id INTEGER PRIMARY KEY, created_at TEXT NOT NULL, kid TEXT NOT NULL, "
+        "chore TEXT NOT NULL, detail TEXT NOT NULL, level TEXT, points REAL NOT NULL, said_text TEXT NOT NULL, "
+        "extraction_json TEXT NOT NULL, status TEXT NOT NULL, alexa_session_id TEXT NOT NULL)"
+    ),
+    "ALTER TABLE entries ADD COLUMN flagged INTEGER NOT NULL DEFAULT 0",
+    (
+        "CREATE TABLE turns (id INTEGER PRIMARY KEY, created_at TEXT NOT NULL, alexa_session_id TEXT, "
+        "request TEXT NOT NULL, heard TEXT NOT NULL, ended_because TEXT, reply TEXT NOT NULL)"
+    ),
+]
 COLUMNS = [field.name for field in fields(Entry)]
 
 
@@ -52,20 +66,11 @@ class EntryStore:
     def __init__(self, path: Path):
         self.path = path
         with self.connection() as conn:
-            conn.execute(
-                "CREATE TABLE IF NOT EXISTS entries (id INTEGER PRIMARY KEY, created_at TEXT NOT NULL, kid TEXT NOT NULL, "
-                "chore TEXT NOT NULL, detail TEXT NOT NULL, level TEXT, points REAL NOT NULL, said_text TEXT NOT NULL, "
-                "extraction_json TEXT NOT NULL, status TEXT NOT NULL, flagged INTEGER NOT NULL, "
-                "alexa_session_id TEXT NOT NULL)"
-            )
-            if "flagged" not in {row["name"] for row in conn.execute("PRAGMA table_info(entries)")}:
-                # The database in use since 2026-12-15 was created before this column
-                conn.execute("ALTER TABLE entries ADD COLUMN flagged INTEGER NOT NULL DEFAULT 0")
-            conn.execute(
-                "CREATE TABLE IF NOT EXISTS turns (id INTEGER PRIMARY KEY, created_at TEXT NOT NULL, "
-                "alexa_session_id TEXT, request TEXT NOT NULL, heard TEXT NOT NULL, ended_because TEXT, "
-                "reply TEXT NOT NULL)"
-            )
+            conn.execute("BEGIN")  # all the pending migrations and the new version, or none of them
+            version = conn.execute("PRAGMA user_version").fetchone()[0]
+            for migration in MIGRATIONS[version:]:
+                conn.execute(migration)
+            conn.execute(f"PRAGMA user_version = {len(MIGRATIONS)}")
 
     @contextmanager
     def connection(self) -> Iterator[sqlite3.Connection]:
