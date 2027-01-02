@@ -49,6 +49,7 @@ class ReportedChore:
     detail: str
     level: int | None  # 1-based; None when the report did not say enough, or the chore has no levels
     unknown_names: list[str]  # who else did it, unrecognised: the report is dropped, never guessed
+    minutes: float | None  # how long it took, only if the report said so: never asked for
 
 
 @dataclass
@@ -236,7 +237,7 @@ class ChoreTracker:
                 level = min(max(level, 1), len(chore.levels))
             detail = self.kids.restore_names(extracted.detail)
             speaker = extracted.speaker or not (kids or unknown)
-            reported.append(ReportedChore(kids, speaker, chore, detail, level, unknown))
+            reported.append(ReportedChore(kids, speaker, chore, detail, level, unknown, extracted.minutes))
         return reported
 
     def entry(self, conversation: Conversation, pending: PendingReport, reported: ReportedChore, kid: str) -> Entry:
@@ -257,6 +258,7 @@ class ChoreTracker:
             flagged=unusual(chore, points),
             alexa_session_id=conversation.id,
             shared_by=len(reported.kids),
+            minutes=reported.minutes,
         )
 
     def confirmation(self, entry: Entry) -> str:
