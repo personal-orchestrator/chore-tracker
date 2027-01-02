@@ -182,6 +182,7 @@ def chore(
     level: int | None = None,
     unknown: list[str] | None = None,
     speaker: bool = False,
+    minutes: float | None = None,
 ) -> dict[str, Any]:
     return {
         "kids": kids,
@@ -190,6 +191,7 @@ def chore(
         "level": level,
         "unknown_names": unknown or [],
         "speaker": speaker,
+        "minutes": minutes,
     }
 
 

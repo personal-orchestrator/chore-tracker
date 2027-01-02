@@ -22,6 +22,7 @@ class Entry:
     shared_by: int | None  # girls who did the chore together; None for entries recorded before Story 4c
     id: int | None = None  # assigned by SQLite when stored
     adjusted_at: str | None = None  # ISO 8601, UTC: when a parent last adjusted it (Story 4c)
+    minutes: float | None = None  # how long it took her, if she said; only for reviewing the catalogue's points
 
 
 @dataclass
@@ -53,6 +54,7 @@ MIGRATIONS = [
     ),
     "ALTER TABLE entries ADD COLUMN shared_by INTEGER",  # NULL for the entries before it: their share is unknown
     "ALTER TABLE entries ADD COLUMN adjusted_at TEXT",
+    "ALTER TABLE entries ADD COLUMN minutes REAL",
 ]
 COLUMNS = [field.name for field in fields(Entry)]
 

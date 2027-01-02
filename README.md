@@ -85,6 +85,17 @@ heard by slot, why it ended the session, and our reply. The nightly backups hold
 SELECT created_at, request_type, intent, heard, ended_because, reply FROM turns ORDER BY id DESC LIMIT 50;
 ```
 
+## Time spent
+
+A girl may say how long a chore took ("I unloaded the dishwasher in ten minutes"). It is stored in `entries.minutes`; she is never
+asked for it, Alexa does not repeat it, and it does not change her points. It is there to see where the catalogue's points
+need adjusting. For a chore done together, each girl's entry has the whole time but only her share of the points.
+
+```sql
+SELECT chore, level, kid, COUNT(*) AS times, AVG(minutes), AVG(points) FROM entries
+WHERE status = 'ok' AND minutes IS NOT NULL GROUP BY chore, level, kid;
+```
+
 ## Backup
 
 `python -m app.backup /data/chores.db /data/backup` writes `chores-<date>.db` with `VACUUM INTO` and keeps the
@@ -97,6 +108,6 @@ The CronJob is in the `k3s-manifests` app (`apps/chore-tracker`, branch `chore-t
 uv run pytest
 uv run ruff check
 uv run mypy
-GROQ_API_KEY=... uv run pytest -m eval   # 44 reports against real Groq; costs API calls
+GROQ_API_KEY=... uv run pytest -m eval   # 49 reports against real Groq; costs API calls
 ./build_image.sh
 ```

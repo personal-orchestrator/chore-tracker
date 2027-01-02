@@ -51,6 +51,25 @@ def test_a_chore_done_together_is_split(say, llm: FakeLLM, db_path: Path):
     ]
 
 
+def test_the_time_she_mentions_is_stored_for_each_girl_and_changes_nothing_else(say, llm: FakeLLM, db_path: Path):
+    llm.reply(chore(["Girl B", "Girl C"], "dishwasher_unload", minutes=12.5))
+
+    response = say("Ania and Kasia unloaded the dishwasher in twelve and a half minutes")
+
+    assert [(e["kid"], e["points"], e["minutes"]) for e in stored(db_path)] == [("Ania", 1, 12.5), ("Kasia", 1, 12.5)]
+    assert speech(response) == (
+        f"Got it. Ania: Unload the dishwasher, 1 point. Kasia: Unload the dishwasher, 1 point. {ANYTHING_ELSE}"
+    )
+
+
+def test_a_report_without_a_time_is_stored_without_asking_for_it(say, llm: FakeLLM, db_path: Path):
+    llm.reply(chore(["Girl A"], "dishwasher_unload"))
+
+    say("Zosia unloaded the dishwasher")
+
+    assert [e["minutes"] for e in stored(db_path)] == [None]
+
+
 def test_points_split_three_ways_keep_one_decimal(say, llm: FakeLLM, db_path: Path):
     llm.reply(chore(["Girl A", "Girl B", "Girl C"], "dishwasher_unload"))
 
