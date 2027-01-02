@@ -28,9 +28,9 @@ def test_a_database_from_before_flagged_keeps_its_entries_and_takes_new_ones(tmp
     assert [(e.kid, e.points, e.flagged) for e in store.counted()] == [("Zosia", 6, False), ("Ania", 1, False)]
 
 
-def turns(db_path: Path) -> list[tuple[str, str, str | None, str]]:
+def turns(db_path: Path) -> list[tuple[str, str | None, str, str | None, str]]:
     with closing(sqlite3.connect(db_path)) as conn:
-        return conn.execute("SELECT request, heard, ended_because, reply FROM turns ORDER BY id").fetchall()
+        return conn.execute("SELECT request_type, intent, heard, ended_because, reply FROM turns ORDER BY id").fetchall()
 
 
 def test_every_turn_is_kept_with_what_alexa_heard_and_our_reply(client, say, llm: FakeLLM, db_path: Path):
@@ -43,16 +43,16 @@ def test_every_turn_is_kept_with_what_alexa_heard_and_our_reply(client, say, llm
     client.post("/alexa", json=ended)
 
     report, name, fallback, end = turns(db_path)
-    assert report == ("ReportIntent", '{"report": "set the table"}', None, "What's your name?")
-    assert name[:2] == ("ReportIntent", '{"kid": "Kasha"}')  # as heard, not as resolved
-    assert fallback == ("AMAZON.FallbackIntent", "{}", None, not_understood["outputSpeech"]["text"])
-    assert end == ("SessionEndedRequest", "{}", "EXCEEDED_MAX_REPROMPTS", "")
+    assert report == ("IntentRequest", "ReportIntent", '{"report": "set the table"}', None, "What's your name?")
+    assert name[:3] == ("IntentRequest", "ReportIntent", '{"kid": "Kasha"}')  # as heard, not as resolved
+    assert fallback == ("IntentRequest", "AMAZON.FallbackIntent", "{}", None, not_understood["outputSpeech"]["text"])
+    assert end == ("SessionEndedRequest", None, "{}", "EXCEEDED_MAX_REPROMPTS", "")
 
 
 def test_turns_older_than_90_days_are_deleted(db_path: Path):
     store = EntryStore(db_path)
     now = datetime.now(UTC)
     for days in (91, 89, 0):
-        store.add_turn(Turn(now - timedelta(days=days), "s", f"{days} days ago", "{}", None, ""))
+        store.add_turn(Turn(now - timedelta(days=days), "s", "IntentRequest", None, "{}", None, reply=f"{days} days ago"))
 
-    assert [turn[0] for turn in turns(db_path)] == ["89 days ago", "0 days ago"]
+    assert [turn[4] for turn in turns(db_path)] == ["89 days ago", "0 days ago"]

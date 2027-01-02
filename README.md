@@ -68,12 +68,12 @@ girl's name, nicknames and spellings. Alexa allows no name slot next to free tex
 
 ## Transcripts
 
-Every request from Alexa is kept for 90 days in the table `turns` of `chores.db`: the intent Alexa chose, the words it
+Every request from Alexa is kept for 90 days in the table `turns` of `chores.db`: the request type and the intent Alexa chose, the words it
 heard by slot, why it ended the session, and our reply. The nightly backups hold them up to 14 days longer. For words that matched no intent
 (`AMAZON.FallbackIntent`) Alexa sends no text; look in the Alexa app's voice history at that time.
 
 ```sql
-SELECT created_at, request, heard, ended_because, reply FROM turns ORDER BY id DESC LIMIT 50;
+SELECT created_at, request_type, intent, heard, ended_because, reply FROM turns ORDER BY id DESC LIMIT 50;
 ```
 
 ## Backup

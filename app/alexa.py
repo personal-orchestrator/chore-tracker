@@ -50,7 +50,8 @@ def turn(alexa_request: AlexaRequest, response: dict[str, Any]) -> Turn:
     return Turn(
         created_at=datetime.now(UTC),
         alexa_session_id=alexa_request.session.session_id if alexa_request.session else None,
-        request=request.intent.name if request.intent else request.type,
+        request_type=request.type,
+        intent=request.intent.name if request.intent else None,
         heard=json.dumps({name: slot.value for name, slot in slots.items() if slot.value}, ensure_ascii=False),
         ended_because=request.reason,
         reply=response["response"].get("outputSpeech", {}).get("text", ""),

@@ -28,7 +28,8 @@ class Turn:
 
     created_at: datetime  # UTC
     alexa_session_id: str | None
-    request: str  # the intent's name, or the request type when there is none
+    request_type: str  # e.g. IntentRequest, LaunchRequest, SessionEndedRequest
+    intent: str | None  # the intent's name, on IntentRequest
     heard: str  # what Alexa heard, by slot, as JSON; it does not send the words that matched no intent
     ended_because: str | None  # Alexa's reason for ending the session, e.g. EXCEEDED_MAX_REPROMPTS
     reply: str
@@ -46,7 +47,7 @@ MIGRATIONS = [
     "ALTER TABLE entries ADD COLUMN flagged INTEGER NOT NULL DEFAULT 0",
     (
         "CREATE TABLE turns (id INTEGER PRIMARY KEY, created_at TEXT NOT NULL, alexa_session_id TEXT, "
-        "request TEXT NOT NULL, heard TEXT NOT NULL, ended_because TEXT, reply TEXT NOT NULL)"
+        "request_type TEXT NOT NULL, intent TEXT, heard TEXT NOT NULL, ended_because TEXT, reply TEXT NOT NULL)"
     ),
 ]
 COLUMNS = [field.name for field in fields(Entry)]
@@ -88,8 +89,8 @@ class EntryStore:
         """Also deletes the turns older than KEEP_TURNS."""
         with self.connection() as conn:
             conn.execute(
-                "INSERT INTO turns (created_at, alexa_session_id, request, heard, ended_because, reply) "
-                "VALUES (:created_at, :alexa_session_id, :request, :heard, :ended_because, :reply)",
+                "INSERT INTO turns (created_at, alexa_session_id, request_type, intent, heard, ended_because, reply) "
+                "VALUES (:created_at, :alexa_session_id, :request_type, :intent, :heard, :ended_because, :reply)",
                 asdict(turn) | {"created_at": turn.created_at.isoformat()},
             )
             conn.execute("DELETE FROM turns WHERE created_at < ?", ((turn.created_at - KEEP_TURNS).isoformat(),))
