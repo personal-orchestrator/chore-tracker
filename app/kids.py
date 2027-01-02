@@ -13,6 +13,9 @@ class Kid(BaseModel):
     aliases: list[str] = []  # nicknames, and the spellings Alexa produces for her name
     weekly_goals: dict[date, PositiveInt | None]  # from the week starting on or after each date; None: a week off
 
+    def age_on(self, day: date) -> int:
+        return day.year - self.born.year - ((day.month, day.day) < (self.born.month, self.born.day))
+
 
 class Kids:
     """The girls' names, and the "Girl A/B/C" placeholders that stand for them in text sent to the LLM."""

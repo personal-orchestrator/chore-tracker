@@ -11,8 +11,7 @@ The girls report the chores they did to an Alexa custom skill; this service reco
   for `echo-api.amazon.com` and chains to a root in `certifi`. Anything else gets 400.
 - `GET /standings` — bearer `API_TOKEN`, cluster-internal: each girl's points this week against her goal, the
   family's month, last week's and last month's verdicts, who's next with a suggested chore, the entries of the
-  last 48 hours, and the verdict and "Next up" sentences exactly as Alexa says them (`verdict`, `next_up`)
-  (`app/standings.py`). Weeks run Sunday to Saturday, Europe/Warsaw time.
+  last 48 hours, and the verdict and "Next up" sentences exactly as Alexa says them (`verdict`, `next_up`) (`app/standings.py`). Weeks run Sunday to Saturday, Europe/Warsaw time.
 - `POST /entries/{id}/reject` — bearer `API_TOKEN`, cluster-internal: a parent's Reject. 204, or 404 when no
   entry that counts has that id. Home Assistant's Reject button calls it.
 - `POST /entries/{id}/adjust` — bearer `API_TOKEN`, cluster-internal: a parent's new size for an entry, either
@@ -21,16 +20,13 @@ The girls report the chores they did to an Alexa custom skill; this service reco
   (`shared_by`); points clear the level. The entry is marked `adjusted_at`, and the change is logged. 204; 404 as
   Reject; 422 for anything else, including a level on an entry recorded before this route (its share is unknown:
   set the points). Until Home Assistant has a control: `kubectl port-forward deploy/chore-tracker 8000` and `curl`.
-  **An existing `chores.db` needs two columns before this version is deployed**, once, and again after restoring
-  a copy older than that: `sqlite3 /var/lib/chore-tracker/chores.db "ALTER TABLE entries ADD COLUMN shared_by
-  INTEGER; ALTER TABLE entries ADD COLUMN adjusted_at TEXT"`. It is safe with the previous version running.
 
 A report ("Zosia made scrambled eggs") goes through `app/conversation.py`, which knows nothing about Alexa
 (`app/alexa.py` is the adapter): the girls' names are swapped for "Girl A/B/C" (`app/kids.py`), one Groq call
 extracts the chores (`app/extraction.py`), code applies the level rules and the catalogue's points, and the
 entries go into SQLite (`app/store.py`, table `entries`). "I" is the speaker: her name is asked for (twice at most)
 unless the conversation already knows it. A name that is not one of the girls drops the report and asks her to say it
-again with the names. A missing meal or cleanup detail is asked once, and after the last answer a second Groq call
+again with the names. A missing meal detail, or the size of a cleanup or an unlisted chore, is asked once, and after the last answer a second Groq call
 reads the report again with the answers. "that's wrong" marks the last report `undone`. Conversation state is in memory, per Alexa session.
 Opening the skill, or asking "who's next", says each girl's points against her goal, the family's month and who's
 next (`app/standings_speech.py`); on Sundays it starts with last week's verdict, and last month's when the month
@@ -75,7 +71,19 @@ Environment variables (or `.env`, gitignored):
 
 `skill-package/interaction-model.json` is pasted into the developer console's JSON editor. Its `KID_NAME`
 values are invented placeholders: the girls' real names, nicknames and the spellings Alexa produces for them
-are typed into the console only, never committed.
+are typed into the console only, never committed. The same goes for the samples of `GirlAReportIntent` (the oldest),
+`GirlBReportIntent` and `GirlCReportIntent`, which catch "Zosia made breakfast": replace the invented names with each
+girl's name, nicknames and spellings. Alexa allows no name slot next to free text, hence an intent per girl.
+
+## Transcripts
+
+Every request from Alexa is kept for 90 days in the table `turns` of `chores.db`: the request type and the intent Alexa chose, the words it
+heard by slot, why it ended the session, and our reply. The nightly backups hold them up to 14 days longer. For words that matched no intent
+(`AMAZON.FallbackIntent`) Alexa sends no text; look in the Alexa app's voice history at that time.
+
+```sql
+SELECT created_at, request_type, intent, heard, ended_because, reply FROM turns ORDER BY id DESC LIMIT 50;
+```
 
 ## Backup
 
@@ -89,6 +97,6 @@ The CronJob is in the `k3s-manifests` app (`apps/chore-tracker`, branch `chore-t
 uv run pytest
 uv run ruff check
 uv run mypy
-GROQ_API_KEY=... uv run pytest -m eval   # 40 reports against real Groq; costs API calls
+GROQ_API_KEY=... uv run pytest -m eval   # 45 reports against real Groq; costs API calls
 ./build_image.sh
 ```

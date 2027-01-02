@@ -30,6 +30,7 @@ def test_a_meal_is_stored_with_its_level_and_points_and_the_session_stays_open(s
     [entry] = stored(db_path)
     assert (entry["kid"], entry["chore"], entry["level"], entry["points"]) == ("Zosia", "meal", "medium", 4)
     assert entry["status"] == "ok"
+    assert "T" in entry["created_at"] and entry["created_at"].endswith("+00:00")  # ISO 8601 text, UTC
     assert entry["said_text"] == "Zosia made scrambled eggs for everyone"
     assert (
         speech(response)
@@ -94,11 +95,11 @@ def test_a_detail_still_unclear_after_the_question_is_level_1(say, llm: FakeLLM,
     llm.reply(chore(["Girl A"], "meal_cleanup"))
     llm.reply(chore(["Girl A"], "meal_cleanup"))
 
-    assert speech(say("Zosia cleaned up")) == "Cleaning up after what?"
+    assert speech(say("Zosia cleaned up")) == "Was it a small, normal or big clean-up?"
     say("I don't know")
 
     [entry] = stored(db_path)
-    assert (entry["level"], entry["points"]) == ("light", 2)
+    assert (entry["level"], entry["points"]) == ("small", 2)
 
 
 def test_no_name_asks_hers_and_the_answer_completes_the_entry_without_another_llm_call(
@@ -474,9 +475,44 @@ def test_a_meal_and_a_cleanup_without_detail_get_both_questions_then_one_second_
     llm.reply(chore(["Girl A"], "meal", "pasta", 3), chore(["Girl A"], "meal_cleanup", "after pasta", 3))
 
     assert speech(say("Zosia made supper and cleaned up")) == "What did you make?"
-    assert speech(say("pasta with sauce")) == "Cleaning up after what?"
+    assert speech(say("pasta with sauce")) == "Was it a small, normal or big clean-up?"
     say("after the pasta")
 
     assert len(llm.prompts) == 2
-    assert 'the answer was: pasta with sauce\nAsked "Cleaning up after what?", the answer was: after' in llm.prompts[1]
+    assert (
+        'the answer was: pasta with sauce\nAsked "Was it a small, normal or big clean-up?", the answer was: after'
+        in llm.prompts[1]
+    )
     assert [(e["chore"], e["points"]) for e in stored(db_path)] == [("meal", 6), ("meal_cleanup", 5)]
+
+
+@pytest.mark.parametrize(
+    ("intent", "report", "sent"),
+    [
+        ("GirlAReportIntent", "prepared sandwiches", "Girl A prepared sandwiches"),
+        ("GirlCReportIntent", "and Ania prepared sandwiches", "Girl C and Girl B prepared sandwiches"),
+    ],
+)
+def test_a_report_starting_with_a_girls_name_keeps_the_name(say, llm: FakeLLM, intent: str, report: str, sent: str):
+    llm.reply(chore(["Girl A"], "meal", "sandwiches", 1))
+
+    say(report, intent=intent)
+
+    assert f"Report:\n{sent}" in llm.prompts[0]
+
+
+def test_cleaning_the_kitchen_asks_the_size_and_scores_it(say, llm: FakeLLM, db_path: Path):
+    llm.reply(chore(["Girl C"], "meal_cleanup"))
+    llm.reply(chore(["Girl C"], "meal_cleanup", level=3))
+
+    assert speech(say("cleaned the kitchen", intent="GirlCReportIntent")) == "Was it a small, normal or big clean-up?"
+    say("big")
+
+    [entry] = stored(db_path)
+    assert (entry["kid"], entry["level"], entry["points"]) == ("Kasia", "big", 5)
+
+
+def test_an_unlisted_chore_asks_the_size(say, llm: FakeLLM):
+    llm.reply(chore(["Girl A"], "other", "cleaned the car"))
+
+    assert speech(say("Zosia cleaned the car")) == "Was it a quick job, some effort or a big job?"

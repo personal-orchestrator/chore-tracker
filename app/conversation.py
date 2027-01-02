@@ -78,6 +78,11 @@ def unique(names: list[str]) -> list[str]:
     return list(dict.fromkeys(names))
 
 
+def unusual(chore: Chore | None, points: float) -> bool:
+    """For the parent to see at once (plan: Parents' side); a chore for herself (None) is not."""
+    return chore is not None and (chore.id == OTHER or points > FLAG_ABOVE_POINTS)
+
+
 def split(full: float, shared_by: int) -> float:
     return round(full / shared_by, 1)  # a chore done together is split: points mean effort
 
@@ -240,7 +245,7 @@ class ChoreTracker:
         full = level.points if level else chore.points if chore else 0
         points = split(full, len(reported.kids))
         return Entry(
-            created_at=datetime.now(UTC).isoformat(),
+            created_at=datetime.now(UTC),
             kid=kid,
             chore=chore.id if chore else SELF,
             detail=reported.detail,
@@ -249,7 +254,7 @@ class ChoreTracker:
             said_text=pending.said,
             extraction_json=pending.extraction_json,
             status="ok" if chore else "self",
-            flagged=chore is not None and (chore.id == OTHER or points > FLAG_ABOVE_POINTS),
+            flagged=unusual(chore, points),
             alexa_session_id=conversation.id,
             shared_by=len(reported.kids),
         )

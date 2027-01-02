@@ -1,4 +1,4 @@
-"""40 hand-written reports against the real Groq model: `pytest -m eval`, with GROQ_API_KEY set. Costs real calls."""
+"""45 hand-written reports against the real Groq model: `pytest -m eval`, with GROQ_API_KEY set. Costs real calls."""
 
 import asyncio
 import statistics
@@ -18,6 +18,8 @@ from app.kids import Kids
 from app.parent_webhook import ParentWebhook
 from app.store import EntryStore
 from tests.conftest import KIDS
+
+CLEANUP_SIZE = 'Asked "Was it a small, normal or big clean-up?", the answer was'
 
 # (sentence, kids, chore, level after the level rules: None for a chore without levels, or one still to be asked).
 # "I" in kids stands for the speaker, "?" for a name the model reported as not one of the girls.
@@ -45,7 +47,12 @@ CASES = [
     ("Zosia started the washing machine", ["Zosia"], "laundry_run", None),
     ("Kasia vacuumed the living room", ["Kasia"], "vacuum", 1),
     ("Zosia vacuumed the whole upstairs", ["Zosia"], "vacuum", 2),
-    ('Ania cleaned up\nAsked "Cleaning up after what?", the answer was: after a snack', ["Ania"], "meal_cleanup", 1),
+    ("Zosia cleaned the kitchen", ["Zosia"], "meal_cleanup", None),
+    ("I did a big clean of the kitchen", ["I"], "meal_cleanup", 3),
+    (f"I cleaned the kitchen\n{CLEANUP_SIZE}: small", ["I"], "meal_cleanup", 1),
+    (f"I cleaned the kitchen\n{CLEANUP_SIZE}: normal", ["I"], "meal_cleanup", 2),
+    (f"I cleaned the kitchen\n{CLEANUP_SIZE}: a big one", ["I"], "meal_cleanup", 3),
+    (f"Ania cleaned up\n{CLEANUP_SIZE}: after a snack", ["Ania"], "meal_cleanup", 1),
     ("Zosia cleaned the bathroom sink and the mirror", ["Zosia"], "bathroom_sink", None),
     ("Zosia cleaned the whole bathroom, toilet and shower too", ["Zosia"], "bathroom_full", None),
     ("Kasia fed the cat", ["Kasia"], "pet_or_plants", None),
@@ -92,11 +99,11 @@ async def run_cases(tracker: ChoreTracker, kids: Kids) -> tuple[list[str], list[
 
 @pytest.mark.eval
 def test_extraction_is_at_least_90_percent_exact_on_chore_and_level(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    assert len(CASES) == 40
+    assert len(CASES) == 45
     catalogue = load_catalogue(Path("config/catalogue.yaml"))
     kids = Kids(KIDS)
     monkeypatch.setattr(extraction, "TIMEOUT_SECONDS", 120)  # room for the retries below; this measures quality
-    # Unlike production (no retries: Alexa waits 8 seconds), the eval retries, as 40 calls in a row hit Groq's
+    # Unlike production (no retries: Alexa waits 8 seconds), the eval retries, as 45 calls in a row hit Groq's
     # per-minute token limit on the free tier; the Groq client waits as its 429 response asks
     llm = ChatGroq(
         api_key=settings.groq_api_key,

@@ -1,7 +1,6 @@
 """Unusual entries to Home Assistant's webhook, sent after Alexa has been answered (plan: Parents' side)."""
 
 import logging
-from datetime import datetime
 from typing import Any
 
 import httpx
@@ -24,7 +23,7 @@ def for_parent(entry_id: int, entry: Entry, chore_name: str) -> dict[str, Any]:
         "points": entry.points,
         "detail": entry.detail,
         "status": entry.status,
-        "at": datetime.fromisoformat(entry.created_at).astimezone(TIMEZONE).isoformat(),
+        "at": entry.created_at.astimezone(TIMEZONE).isoformat(),
     }
 
 
