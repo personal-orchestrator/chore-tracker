@@ -36,18 +36,6 @@ chores:
     min_age: 8
     points: 2
 
-  - id: hand_wash
-    name: Wash up by hand
-    means: Wash what does not go in the dishwasher.
-    min_age: 10
-    levels:
-      - name: small
-        points: 1
-        means: A few items - a knife, a board, a couple of glasses.
-      - name: big
-        points: 3
-        means: Pots, pans, baking trays.
-
   - id: table_set
     name: Set the table
     means: Lay the table for a family meal.
@@ -64,7 +52,7 @@ chores:
         points: 2
         means: Nothing cooked, few steps - cereal, sandwiches, toast with spreads, yoghurt with fruit, cut vegetables.
       - name: medium
-        points: 4
+        points: 3
         means: One thing cooked on the stove, or several parts put together - scrambled eggs, omelette, porridge, toasties, pancakes from a mix, a salad that needed chopping.
       - name: complex
         points: 6
@@ -77,10 +65,10 @@ chores:
     follow_up: Was it a small, normal or big clean-up?
     levels:
       - name: small
-        points: 2
+        points: 3
         means: She says small, light or quick. Or after a cold meal or a snack - clear the table and wipe it.
       - name: normal
-        points: 3
+        points: 4
         means: She says normal or medium. Or after a family breakfast or supper - clear, wipe, put the food away, sweep under the table.
       - name: big
         points: 5
@@ -90,7 +78,13 @@ chores:
     name: Unpack the shopping
     means: Unpack the shopping bags and put everything away.
     min_age: 8
-    points: 1
+    levels:
+      - name: normal
+        points: 2
+        means: A few bags.
+      - name: big
+        points: 5
+        means: She says big or large. Or the big family shop, many bags.
 
   # --- Laundry ---------------------------------------------------------------------------------
   # Sorting and folding take real judgement (colours, fabrics, whose is whose) and a lot longer
