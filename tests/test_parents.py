@@ -1,4 +1,4 @@
-"""The parent's side in the service (plan: Parents' side, Story 4b): unusual entries to Home Assistant, Reject."""
+"""The parent's side in the service (plan: Parents' side, Stories 4b and 4c): unusual entries, Reject, adjust."""
 
 import sqlite3
 from contextlib import closing
