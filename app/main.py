@@ -126,8 +126,9 @@ def adjust(entry_id: int, adjustment: Adjustment, tracker: Annotated[ChoreTracke
     if adjustment.points is not None:
         level, points = None, round(adjustment.points, 1)  # a parent set the points: no level says otherwise
     else:
-        chore = tracker.catalogue.find(entry.chore)  # by id: a chore gone from the catalogue has no levels left
-        new_level = next((lv for lv in chore.levels if lv.name == adjustment.level), None) if chore else None
+        chore = tracker.catalogue.find(entry.chore)
+        levels = chore.levels if chore else []  # by id: a chore gone from the catalogue has no levels left
+        new_level = next((lv for lv in levels if lv.name == adjustment.level), None)
         if new_level is None:
             raise HTTPException(status_code=422, detail=f"This entry's chore has no level '{adjustment.level}'")
         if entry.shared_by is None:

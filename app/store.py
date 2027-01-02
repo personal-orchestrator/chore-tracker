@@ -93,7 +93,7 @@ class EntryStore:
     def adjust(self, entry_id: int, level: str | None, points: float) -> None:
         with self.connection() as conn:
             conn.execute(
-                "UPDATE entries SET level = ?, points = ?, adjusted_at = ? WHERE id = ?",
+                "UPDATE entries SET level = ?, points = ?, adjusted_at = ? WHERE id = ? AND status = 'ok'",
                 (level, points, datetime.now(UTC).isoformat(), entry_id),
             )
 
