@@ -15,6 +15,15 @@ The girls report the chores they did to an Alexa custom skill; this service reco
   (`app/standings.py`). Weeks run Sunday to Saturday, Europe/Warsaw time.
 - `POST /entries/{id}/reject` — bearer `API_TOKEN`, cluster-internal: a parent's Reject. 204, or 404 when no
   entry that counts has that id. Home Assistant's Reject button calls it.
+- `POST /entries/{id}/adjust` — bearer `API_TOKEN`, cluster-internal: a parent's new size for an entry, either
+  `{"level": "<a level name of its chore>"}` or `{"points": 2.5}` (0–10, rounded to 0.1; a key sent as null is
+  absent). A level scores from the catalogue as it is now, split between the girls who did the chore together
+  (`shared_by`); points clear the level. The entry is marked `adjusted_at`, and the change is logged. 204; 404 as
+  Reject; 422 for anything else, including a level on an entry recorded before this route (its share is unknown:
+  set the points). Until Home Assistant has a control: `kubectl port-forward deploy/chore-tracker 8000` and `curl`.
+  **An existing `chores.db` needs two columns before this version is deployed**, once, and again after restoring
+  a copy older than that: `sqlite3 /var/lib/chore-tracker/chores.db "ALTER TABLE entries ADD COLUMN shared_by
+  INTEGER; ALTER TABLE entries ADD COLUMN adjusted_at TEXT"`. It is safe with the previous version running.
 
 A report ("Zosia made scrambled eggs") goes through `app/conversation.py`, which knows nothing about Alexa
 (`app/alexa.py` is the adapter): the girls' names are swapped for "Girl A/B/C" (`app/kids.py`), one Groq call

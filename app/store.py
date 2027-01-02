@@ -2,7 +2,7 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from dataclasses import astuple, dataclass, fields
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 
@@ -19,6 +19,7 @@ class Entry:
     status: str  # ok | rejected | undone | self
     flagged: bool  # unusual, for the parent to look at: chore "other", or more than 5 points
     alexa_session_id: str
+    shared_by: int  # girls who did the chore together; NULL in the table for entries recorded before Story 4c
 
 
 @dataclass
@@ -32,6 +33,14 @@ class CountedEntry:
     flagged: bool
 
 
+@dataclass
+class AdjustableEntry:
+    chore: str
+    level: str | None
+    points: float
+    shared_by: int | None
+
+
 COLUMNS = [field.name for field in fields(Entry)]
 
 
@@ -43,7 +52,7 @@ class EntryStore:
                 "CREATE TABLE IF NOT EXISTS entries (id INTEGER PRIMARY KEY, created_at TEXT NOT NULL, kid TEXT NOT NULL, "
                 "chore TEXT NOT NULL, detail TEXT NOT NULL, level TEXT, points REAL NOT NULL, said_text TEXT NOT NULL, "
                 "extraction_json TEXT NOT NULL, status TEXT NOT NULL, flagged INTEGER NOT NULL, "
-                "alexa_session_id TEXT NOT NULL)"
+                "alexa_session_id TEXT NOT NULL, shared_by INTEGER, adjusted_at TEXT)"
             )
 
     @contextmanager
@@ -73,6 +82,20 @@ class EntryStore:
         with self.connection() as conn:
             cursor = conn.execute("UPDATE entries SET status = 'rejected' WHERE id = ? AND status = 'ok'", (entry_id,))
             return cursor.rowcount == 1
+
+    def adjustable(self, entry_id: int) -> AdjustableEntry | None:
+        """Only an entry that counts can be adjusted, as only one can be rejected."""
+        query = "SELECT chore, level, points, shared_by FROM entries WHERE id = ? AND status = 'ok'"
+        with self.connection() as conn:
+            row = conn.execute(query, (entry_id,)).fetchone()
+        return AdjustableEntry(*row) if row else None
+
+    def adjust(self, entry_id: int, level: str | None, points: float) -> None:
+        with self.connection() as conn:
+            conn.execute(
+                "UPDATE entries SET level = ?, points = ?, adjusted_at = ? WHERE id = ?",
+                (level, points, datetime.now(UTC).isoformat(), entry_id),
+            )
 
     def mark_undone(self, ids: list[int]) -> None:
         with self.connection() as conn:

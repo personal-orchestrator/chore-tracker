@@ -10,14 +10,14 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, s
 from fastapi.concurrency import run_in_threadpool
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from langchain_groq import ChatGroq
-from pydantic import ValidationError
+from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from app.alexa import respond
 from app.alexa_models import AlexaRequest
 from app.alexa_verification import AlexaVerificationError, check_signature, check_skill_id, check_timestamp
 from app.catalogue import load_catalogue
 from app.config import settings
-from app.conversation import ChoreTracker
+from app.conversation import ChoreTracker, split
 from app.extraction import Extractor
 from app.kids import load_kids
 from app.parent_webhook import ParentWebhook
@@ -103,3 +103,35 @@ def get_standings(tracker: Annotated[ChoreTracker, Depends(get_tracker)]) -> Spo
 def reject(entry_id: int, tracker: Annotated[ChoreTracker, Depends(get_tracker)]) -> None:
     if not tracker.store.reject(entry_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No entry that counts has this id")
+
+
+class Adjustment(BaseModel):
+    """A parent's new size for an entry: a level of its chore, or points (plan: Story 4c)."""
+
+    level: str | None = None
+    points: float | None = Field(default=None, ge=0, le=10)  # checked as given, then rounded
+
+    @model_validator(mode="after")
+    def one_of_the_two(self) -> "Adjustment":
+        if (self.level is None) == (self.points is None):
+            raise ValueError("give either a level or points")
+        return self
+
+
+@app.post("/entries/{entry_id}/adjust", dependencies=[Depends(bearer_token)], status_code=status.HTTP_204_NO_CONTENT)
+def adjust(entry_id: int, adjustment: Adjustment, tracker: Annotated[ChoreTracker, Depends(get_tracker)]) -> None:
+    entry = tracker.store.adjustable(entry_id)
+    if entry is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No entry that counts has this id")
+    if adjustment.points is not None:
+        level, points = None, round(adjustment.points, 1)  # a parent set the points: no level says otherwise
+    else:
+        chore = tracker.catalogue.find(entry.chore)  # by id: a chore gone from the catalogue has no levels left
+        new_level = next((lv for lv in chore.levels if lv.name == adjustment.level), None) if chore else None
+        if new_level is None:
+            raise HTTPException(status_code=422, detail=f"This entry's chore has no level '{adjustment.level}'")
+        if entry.shared_by is None:
+            raise HTTPException(status_code=422, detail="Recorded before adjusting existed: set the points")
+        level, points = new_level.name, split(new_level.points, entry.shared_by)  # today's catalogue
+    tracker.store.adjust(entry_id, level, points)
+    logger.info(f"Entry {entry_id} adjusted from {entry.level} {entry.points} to {level} {points}")

@@ -1,5 +1,7 @@
 """The parent's side in the service (plan: Parents' side, Story 4b): unusual entries to Home Assistant, Reject."""
 
+import sqlite3
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
@@ -86,3 +88,117 @@ def test_reject_needs_the_bearer_token(client: TestClient, tracker):
 
     assert client.post("/entries/1/reject").status_code == 401
     assert client.post("/entries/1/reject", headers={"Authorization": "Bearer wrong"}).status_code == 401
+
+
+def adjust(client: TestClient, entry_id: int, body: dict) -> int:
+    return client.post(f"/entries/{entry_id}/adjust", headers=BEARER, json=body).status_code
+
+
+def recent_points(client: TestClient) -> dict[str, float]:
+    return {e["kid"]: e["points"] for e in client.get("/standings", headers=BEARER).json()["recent"]}
+
+
+def test_a_shared_chore_records_how_many_girls_shared_it(say, llm: FakeLLM, db_path: Path):
+    llm.reply(chore(["Girl B", "Girl C"], "hand_wash", level=1))
+    llm.reply(chore(["Girl A"], "table_set"))
+    llm.reply(chore([], "table_set"))
+    llm.reply(chore(["Girl C"], "hand_wash", speaker=True))
+    say("Ania and Kasia washed up a few items")
+    say("Zosia set the table")
+    say("I set the table")
+    say(kid="Zosia")
+
+    say("I and Kasia washed up")
+
+    assert [(e["kid"], e["shared_by"]) for e in stored(db_path)] == [
+        ("Ania", 2),
+        ("Kasia", 2),
+        ("Zosia", 1),
+        ("Zosia", 1),
+        ("Kasia", 2),
+        ("Zosia", 2),
+    ]
+
+
+def test_a_new_level_scores_from_the_catalogue_now_split_as_recorded(
+    say, llm: FakeLLM, client: TestClient, tracker, db_path: Path
+):
+    llm.reply(chore(["Girl B", "Girl C"], "hand_wash", level=1))
+    say("Ania and Kasia washed up a few items")
+    tracker.catalogue.find("hand_wash").levels[0].points = 2  # small, the level it was recorded at, retuned
+
+    assert adjust(client, 1, {"level": "big"}) == 204
+
+    assert recent_points(client) == {"Ania": 1.5, "Kasia": 0.5}  # big 3 / 2; scaling 0.5 by 3/2 would give 0.8
+    ania, kasia = stored(db_path)
+    assert (ania["level"], ania["adjusted_at"] is not None) == ("big", True)
+    assert kasia["adjusted_at"] is None
+
+
+def test_a_null_points_key_is_a_level_change(client: TestClient, tracker):
+    add_entry(tracker.store, "Kasia", "hand_wash", 1)
+
+    assert adjust(client, 1, {"level": "big", "points": None}) == 204
+    assert recent_points(client) == {"Kasia": 3}
+
+
+def test_points_set_by_a_parent_are_rounded_and_clear_the_level(
+    say, llm: FakeLLM, client: TestClient, db_path: Path, caplog
+):
+    llm.reply(chore(["Girl A"], "meal", "scrambled eggs", 2))
+    say("Zosia made scrambled eggs for everyone")
+
+    assert adjust(client, 1, {"points": 2.56}) == 204
+
+    [entry] = stored(db_path)
+    assert (entry["points"], entry["level"], entry["status"]) == (2.6, None, "ok")
+    assert "Entry 1 adjusted from medium 4.0 to None 2.6" in caplog.text
+
+
+def test_an_adjustment_that_cannot_apply_gets_422_and_changes_nothing(client: TestClient, tracker, db_path: Path):
+    add_entry(tracker.store, "Kasia", "table_set", 1)  # no levels
+    add_entry(tracker.store, "Kasia", "hand_wash", 1)
+    add_entry(tracker.store, "Kasia", "hand_wash", 1)  # recorded before Story 4c, below
+    add_entry(tracker.store, "Kasia", "gone_from_the_catalogue", 1)
+    with closing(sqlite3.connect(db_path)) as conn, conn:
+        conn.execute("UPDATE entries SET shared_by = NULL WHERE id = 3")
+    before = stored(db_path)
+
+    assert adjust(client, 1, {"level": "small"}) == 422
+    assert adjust(client, 2, {"level": "huge"}) == 422
+    assert adjust(client, 3, {"level": "big"}) == 422
+    assert adjust(client, 4, {"level": "big"}) == 422
+    assert adjust(client, 2, {"level": "big", "points": 2}) == 422
+    assert adjust(client, 2, {}) == 422
+    assert adjust(client, 2, {"points": 10.04}) == 422
+    assert adjust(client, 2, {"points": -1}) == 422
+    assert stored(db_path) == before
+    assert adjust(client, 3, {"points": 2}) == 204  # points still fix an entry recorded before Story 4c
+
+
+def test_only_an_entry_that_counts_can_be_adjusted(client: TestClient, tracker):
+    add_entry(tracker.store, "Kasia", "table_set", 1, status="undone")
+    add_entry(tracker.store, "Kasia", "table_set", 1, status="rejected")
+
+    assert adjust(client, 1, {"points": 2}) == 404
+    assert adjust(client, 2, {"points": 2}) == 404
+    assert adjust(client, 99, {"points": 2}) == 404
+
+
+def test_adjust_needs_the_bearer_token(client: TestClient, tracker):
+    add_entry(tracker.store, "Kasia", "table_set", 1)
+
+    response = client.post("/entries/1/adjust", headers={"Authorization": "Bearer wrong"}, json={"points": 2})
+
+    assert response.status_code == 401
+
+
+def test_adjusting_a_flagged_entry_sends_nothing(say, llm: FakeLLM, client: TestClient, tracker, home_assistant):
+    llm.reply(chore(["Girl A"], "other", "washed the car", 2))
+    say("Zosia washed the car")
+    sent = list(home_assistant)
+
+    assert adjust(client, 1, {"points": 8}) == 204
+
+    assert home_assistant == sent
+    assert tracker.webhook.waiting == []
