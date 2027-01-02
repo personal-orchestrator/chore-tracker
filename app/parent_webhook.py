@@ -1,9 +1,10 @@
 """Unusual entries to Home Assistant's webhook, sent after Alexa has been answered (plan: Parents' side)."""
 
 import logging
-from typing import Any
+from datetime import datetime
 
 import httpx
+from pydantic import BaseModel
 
 from app.standings import TIMEZONE
 from app.store import Entry
@@ -13,18 +14,30 @@ logger = logging.getLogger(__name__)
 TIMEOUT_SECONDS = 3
 
 
-def for_parent(entry_id: int, entry: Entry, chore_name: str) -> dict[str, Any]:
+class UnusualEntry(BaseModel):
     """The webhook's format (plan: Parents' side); the sentence she said stays in SQLite."""
-    return {
-        "id": entry_id,
-        "kid": entry.kid,
-        "chore": chore_name,
-        "level": entry.level,
-        "points": entry.points,
-        "detail": entry.detail,
-        "status": entry.status,
-        "at": entry.created_at.astimezone(TIMEZONE).isoformat(),
-    }
+
+    id: int
+    kid: str
+    chore: str
+    level: str | None
+    points: float
+    detail: str
+    status: str
+    at: datetime
+
+
+def for_parent(entry_id: int, entry: Entry, chore_name: str) -> UnusualEntry:
+    return UnusualEntry(
+        id=entry_id,
+        kid=entry.kid,
+        chore=chore_name,
+        level=entry.level,
+        points=entry.points,
+        detail=entry.detail,
+        status=entry.status,
+        at=entry.created_at.astimezone(TIMEZONE),
+    )
 
 
 class ParentWebhook:
@@ -35,9 +48,9 @@ class ParentWebhook:
         if not self.url:
             logger.info("HA_WEBHOOK_URL is not set: unusual entries are not sent to Home Assistant")
         self.client = client
-        self.waiting: list[dict[str, Any]] = []
+        self.waiting: list[UnusualEntry] = []
 
-    def queue(self, entry: dict[str, Any]) -> None:
+    def queue(self, entry: UnusualEntry) -> None:
         if self.url:
             self.waiting.append(entry)
 
@@ -46,7 +59,7 @@ class ParentWebhook:
         waiting, self.waiting = self.waiting, []
         for entry in waiting:
             try:
-                response = await self.client.post(self.url, json=entry, timeout=TIMEOUT_SECONDS)
+                response = await self.client.post(self.url, json=entry.model_dump(mode="json"), timeout=TIMEOUT_SECONDS)
                 response.raise_for_status()
             except (httpx.HTTPError, httpx.InvalidURL) as e:
-                logger.warning(f"Home Assistant's webhook failed for entry {entry['id']}: {type(e).__name__}")
+                logger.warning(f"Home Assistant's webhook failed for entry {entry.id}: {type(e).__name__}")
