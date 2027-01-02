@@ -111,7 +111,7 @@ class EntryStore:
             cursor = conn.execute("UPDATE entries SET status = 'rejected' WHERE id = ? AND status = 'ok'", (entry_id,))
             return cursor.rowcount == 1
 
-    def adjustable(self, entry_id: int) -> Entry | None:
+    def counted_entry(self, entry_id: int) -> Entry | None:
         """Only an entry that counts can be adjusted, as only one can be rejected."""
         with self.connection() as conn:
             row = conn.execute("SELECT * FROM entries WHERE id = ? AND status = 'ok'", (entry_id,)).fetchone()

@@ -167,7 +167,7 @@ def test_an_adjustment_that_cannot_apply_gets_422_and_changes_nothing(client: Te
     assert adjust(client, 1, {"level": "small"}) == 422
     assert adjust(client, 2, {"level": "huge"}) == 422
     assert adjust(client, 3, {"level": "big"}) == 422
-    assert adjust(client, 4, {"level": "big"}) == 422
+    assert adjust(client, 4, {"level": "quick"}) == 422  # a level of "other", which it must not fall back to
     assert adjust(client, 2, {"level": "big", "points": 2}) == 422
     assert adjust(client, 2, {}) == 422
     assert adjust(client, 2, {"points": 10.04}) == 422
@@ -189,14 +189,14 @@ def test_an_entry_rejected_while_being_adjusted_is_not_reported_adjusted(
     client: TestClient, tracker, db_path: Path, monkeypatch, caplog
 ):
     add_entry(tracker.store, "Kasia", "table_set", 1)
-    read = tracker.store.adjustable
+    read = tracker.store.counted_entry
 
     def read_then_rejected(entry_id: int):
         entry = read(entry_id)
         tracker.store.reject(entry_id)  # the parent's other tap, or her "that's wrong", lands in between
         return entry
 
-    monkeypatch.setattr(tracker.store, "adjustable", read_then_rejected)
+    monkeypatch.setattr(tracker.store, "counted_entry", read_then_rejected)
 
     assert adjust(client, 1, {"points": 5}) == 404
     assert [(e["status"], e["points"], e["adjusted_at"]) for e in stored(db_path)] == [("rejected", 1, None)]
