@@ -1,4 +1,4 @@
-"""48 hand-written reports against the real Groq model: `pytest -m eval`, with GROQ_API_KEY set. Costs real calls."""
+"""49 hand-written reports against the real Groq model: `pytest -m eval`, with GROQ_API_KEY set. Costs real calls."""
 
 import asyncio
 import statistics
@@ -72,6 +72,12 @@ CASES = [
     ("Zosia vacuumed the living room and it took her a quarter of an hour", ["Zosia"], "vacuum", 1),
     ("Ania and Kasia folded the towels, it took twenty minutes", ["Ania", "Kasia"], "laundry_fold", 1),
     ("Kasia set the table really quickly", ["Kasia"], "table_set", None),
+    (
+        'Ania swept the garage\nAsked "Was it a quick job, some effort or a big job?", the answer was: some effort',
+        ["Ania"],
+        "other",
+        2,
+    ),
 ]
 # The minutes expected for the sentences above that say a time; every other one must give None, never an estimate
 MINUTES = {
@@ -110,11 +116,11 @@ async def run_cases(tracker: ChoreTracker, kids: Kids) -> tuple[list[str], list[
 
 @pytest.mark.eval
 def test_extraction_is_at_least_90_percent_exact_on_chore_and_level(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    assert len(CASES) == 48
+    assert len(CASES) == 49
     catalogue = load_catalogue(Path("config/catalogue.yaml"))
     kids = Kids(KIDS)
     monkeypatch.setattr(extraction, "TIMEOUT_SECONDS", 120)  # room for the retries below; this measures quality
-    # Unlike production (no retries: Alexa waits 8 seconds), the eval retries, as 48 calls in a row hit Groq's
+    # Unlike production (no retries: Alexa waits 8 seconds), the eval retries, as 49 calls in a row hit Groq's
     # per-minute token limit on the free tier; the Groq client waits as its 429 response asks
     llm = ChatGroq(
         api_key=settings.groq_api_key,
