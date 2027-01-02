@@ -11,7 +11,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from langchain_groq import ChatGroq
 from pydantic import ValidationError
 
-from app.alexa import respond
+from app.alexa import respond, turn
 from app.alexa_models import AlexaRequest
 from app.alexa_verification import AlexaVerificationError, check_signature, check_skill_id, check_timestamp
 from app.catalogue import load_catalogue
@@ -78,7 +78,9 @@ async def alexa(
     alexa_request: Annotated[AlexaRequest, Depends(verified_alexa_request)],
     tracker: Annotated[ChoreTracker, Depends(get_tracker)],
 ) -> dict[str, Any]:
-    return await respond(tracker, alexa_request)
+    response = await respond(tracker, alexa_request)
+    tracker.store.add_turn(turn(alexa_request, response))
+    return response
 
 
 def bearer_token(credentials: Annotated[HTTPAuthorizationCredentials, Depends(HTTPBearer())]) -> None:

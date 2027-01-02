@@ -18,7 +18,7 @@ A report ("Zosia made scrambled eggs") goes through `app/conversation.py`, which
 extracts the chores (`app/extraction.py`), code applies the level rules and the catalogue's points, and the
 entries go into SQLite (`app/store.py`, table `entries`). "I" is the speaker: her name is asked for (twice at most)
 unless the conversation already knows it. A name that is not one of the girls drops the report and asks her to say it
-again with the names. A missing meal or cleanup detail is asked once, and after the last answer a second Groq call
+again with the names. A missing meal detail, or the size of a cleanup or an unlisted chore, is asked once, and after the last answer a second Groq call
 reads the report again with the answers. "that's wrong" marks the last report `undone`. Conversation state is in memory, per Alexa session.
 Opening the skill, or asking "who's next", says each girl's points against her goal, the family's month and who's
 next (`app/standings_speech.py`); on Sundays it starts with last week's verdict, and last month's when the month
@@ -62,7 +62,19 @@ Environment variables (or `.env`, gitignored):
 
 `skill-package/interaction-model.json` is pasted into the developer console's JSON editor. Its `KID_NAME`
 values are invented placeholders: the girls' real names, nicknames and the spellings Alexa produces for them
-are typed into the console only, never committed.
+are typed into the console only, never committed. The same goes for the samples of `GirlAReportIntent` (the oldest),
+`GirlBReportIntent` and `GirlCReportIntent`, which catch "Zosia made breakfast": replace the invented names with each
+girl's name, nicknames and spellings. Alexa allows no name slot next to free text, hence an intent per girl.
+
+## Transcripts
+
+Every request from Alexa is kept for 90 days in the table `turns` of `chores.db`: the request type and the intent Alexa chose, the words it
+heard by slot, why it ended the session, and our reply. The nightly backups hold them up to 14 days longer. For words that matched no intent
+(`AMAZON.FallbackIntent`) Alexa sends no text; look in the Alexa app's voice history at that time.
+
+```sql
+SELECT created_at, request_type, intent, heard, ended_because, reply FROM turns ORDER BY id DESC LIMIT 50;
+```
 
 ## Backup
 
@@ -76,6 +88,6 @@ The CronJob is in the `k3s-manifests` app (`apps/chore-tracker`, branch `chore-t
 uv run pytest
 uv run ruff check
 uv run mypy
-GROQ_API_KEY=... uv run pytest -m eval   # 40 reports against real Groq; costs API calls
+GROQ_API_KEY=... uv run pytest -m eval   # 45 reports against real Groq; costs API calls
 ./build_image.sh
 ```
