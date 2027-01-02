@@ -185,6 +185,24 @@ def test_only_an_entry_that_counts_can_be_adjusted(client: TestClient, tracker):
     assert adjust(client, 99, {"points": 2}) == 404
 
 
+def test_an_entry_rejected_while_being_adjusted_is_not_reported_adjusted(
+    client: TestClient, tracker, db_path: Path, monkeypatch, caplog
+):
+    add_entry(tracker.store, "Kasia", "table_set", 1)
+    read = tracker.store.adjustable
+
+    def read_then_rejected(entry_id: int):
+        entry = read(entry_id)
+        tracker.store.reject(entry_id)  # the parent's other tap, or her "that's wrong", lands in between
+        return entry
+
+    monkeypatch.setattr(tracker.store, "adjustable", read_then_rejected)
+
+    assert adjust(client, 1, {"points": 5}) == 404
+    assert [(e["status"], e["points"], e["adjusted_at"]) for e in stored(db_path)] == [("rejected", 1, None)]
+    assert "adjusted" not in caplog.text
+
+
 def test_adjust_needs_the_bearer_token(client: TestClient, tracker):
     add_entry(tracker.store, "Kasia", "table_set", 1)
 

@@ -136,5 +136,6 @@ def adjust(entry_id: int, adjustment: Adjustment, tracker: Annotated[ChoreTracke
         if entry.shared_by is None:
             raise HTTPException(status_code=422, detail="Recorded before adjusting existed: set the points")
         level, points = new_level.name, split(new_level.points, entry.shared_by)  # today's catalogue
-    tracker.store.adjust(entry_id, level, points)
+    if not tracker.store.adjust(entry_id, level, points):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No entry that counts has this id")
     logger.info(f"Entry {entry_id} adjusted from {entry.level} {entry.points} to {level} {points}")

@@ -117,12 +117,14 @@ class EntryStore:
             row = conn.execute("SELECT * FROM entries WHERE id = ? AND status = 'ok'", (entry_id,)).fetchone()
         return from_row(row) if row else None
 
-    def adjust(self, entry_id: int, level: str | None, points: float) -> None:
+    def adjust(self, entry_id: int, level: str | None, points: float) -> bool:
+        """False when the entry stopped counting since it was read (an undo or a Reject in between)."""
         with self.connection() as conn:
-            conn.execute(
+            cursor = conn.execute(
                 "UPDATE entries SET level = ?, points = ?, adjusted_at = ? WHERE id = ? AND status = 'ok'",
                 (level, points, datetime.now(UTC).isoformat(), entry_id),
             )
+            return cursor.rowcount == 1
 
     def mark_undone(self, ids: list[int]) -> None:
         with self.connection() as conn:
