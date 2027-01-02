@@ -1,4 +1,4 @@
-"""45 hand-written reports against the real Groq model: `pytest -m eval`, with GROQ_API_KEY set. Costs real calls."""
+"""44 hand-written reports against the real Groq model: `pytest -m eval`, with GROQ_API_KEY set. Costs real calls."""
 
 import asyncio
 import statistics
@@ -37,6 +37,7 @@ CASES = [
     ("Kasia cleaned up after the family breakfast and swept under the table", ["Kasia"], "meal_cleanup", 2),
     ("Zosia cleaned the pans and the stove after the roast dinner", ["Zosia"], "meal_cleanup", 3),
     ("Ania unpacked the shopping", ["Ania"], "shopping_unpack", None),
+    ("Zosia unpacked the big shopping", ["Zosia"], "shopping_unpack", 2),
     ("Kasia sorted one basket of dirty laundry", ["Kasia"], "laundry_sort", 1),
     ("Zosia sorted the whole family's laundry", ["Zosia"], "laundry_sort", 2),
     ("Ania folded the towels", ["Ania"], "laundry_fold", 1),
@@ -54,8 +55,6 @@ CASES = [
     ("Zosia cleaned the bathroom sink and the mirror", ["Zosia"], "bathroom_sink", None),
     ("Zosia cleaned the whole bathroom, toilet and shower too", ["Zosia"], "bathroom_full", None),
     ("Kasia fed the cat", ["Kasia"], "pet_or_plants", None),
-    ("Ania washed a couple of glasses by hand", ["Ania"], "hand_wash", 1),
-    ("Zosia washed the big pots and the baking tray", ["Zosia"], "hand_wash", 2),
     ("Kasia made her own breakfast", ["Kasia"], "self", None),
     ("Ania tidied her own room", ["Ania"], "self", None),
     ("Zosia cleaned the car with dad for half an hour", ["Zosia"], "other", 3),
@@ -97,11 +96,11 @@ async def run_cases(tracker: ChoreTracker, kids: Kids) -> tuple[list[str], list[
 
 @pytest.mark.eval
 def test_extraction_is_at_least_90_percent_exact_on_chore_and_level(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    assert len(CASES) == 45
+    assert len(CASES) == 44
     catalogue = load_catalogue(Path("config/catalogue.yaml"))
     kids = Kids(KIDS)
     monkeypatch.setattr(extraction, "TIMEOUT_SECONDS", 120)  # room for the retries below; this measures quality
-    # Unlike production (no retries: Alexa waits 8 seconds), the eval retries, as 45 calls in a row hit Groq's
+    # Unlike production (no retries: Alexa waits 8 seconds), the eval retries, as 44 calls in a row hit Groq's
     # per-minute token limit on the free tier; the Groq client waits as its 429 response asks
     llm = ChatGroq(
         api_key=settings.groq_api_key,

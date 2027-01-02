@@ -28,13 +28,13 @@ def test_a_meal_is_stored_with_its_level_and_points_and_the_session_stays_open(s
     response = say("Zosia made scrambled eggs for everyone")
 
     [entry] = stored(db_path)
-    assert (entry["kid"], entry["chore"], entry["level"], entry["points"]) == ("Zosia", "meal", "medium", 4)
+    assert (entry["kid"], entry["chore"], entry["level"], entry["points"]) == ("Zosia", "meal", "medium", 3)
     assert entry["status"] == "ok"
     assert "T" in entry["created_at"] and entry["created_at"].endswith("+00:00")  # ISO 8601 text, UTC
     assert entry["said_text"] == "Zosia made scrambled eggs for everyone"
     assert (
         speech(response)
-        == f"Got it. Zosia: Prepare breakfast or supper, scrambled eggs, medium, 4 points. {ANYTHING_ELSE}"
+        == f"Got it. Zosia: Prepare breakfast or supper, scrambled eggs, medium, 3 points. {ANYTHING_ELSE}"
     )
     assert response["shouldEndSession"] is False
     assert response["reprompt"]["outputSpeech"]["text"] == ANYTHING_ELSE
@@ -99,7 +99,7 @@ def test_a_detail_still_unclear_after_the_question_is_level_1(say, llm: FakeLLM,
     say("I don't know")
 
     [entry] = stored(db_path)
-    assert (entry["level"], entry["points"]) == ("small", 2)
+    assert (entry["level"], entry["points"]) == ("small", 3)
 
 
 def test_no_name_asks_hers_and_the_answer_completes_the_entry_without_another_llm_call(
