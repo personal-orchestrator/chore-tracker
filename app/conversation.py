@@ -7,12 +7,12 @@ entries of the last report (for "that's wrong").
 import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Literal
 
 from app.catalogue import OTHER, Catalogue, Chore
 from app.extraction import SELF, Extraction, ExtractionError, Extractor
 from app.kids import Kids
-from app.parent_webhook import ParentWebhook, for_parent
+from app.parent_webhook import ParentWebhook, UnusualEntry, for_parent
 from app.standings import Standings, compute
 from app.standings_speech import standings_speech
 from app.store import Entry, EntryStore
@@ -66,7 +66,7 @@ class Conversation:
     id: str
     kid: str | None = None  # who is speaking: only ever from her answer to "What's your name?"
     last_report_ids: list[int] = field(default_factory=list)
-    last_report_flagged: list[dict[str, Any]] = field(default_factory=list)  # as sent to Home Assistant
+    last_report_flagged: list[UnusualEntry] = field(default_factory=list)  # as sent to Home Assistant
     pending: PendingReport | None = None
 
     @property
@@ -145,7 +145,7 @@ class ChoreTracker:
         self.store.mark_undone(conversation.last_report_ids)
         logger.info(f"Entries {conversation.last_report_ids} undone")
         for flagged in conversation.last_report_flagged:  # so the parent's push for it is cleared
-            self.webhook.queue({**flagged, "status": "undone"})
+            self.webhook.queue(flagged.model_copy(update={"status": "undone"}))
         conversation.last_report_ids, conversation.last_report_flagged = [], []
         conversation.kid = None  # the name may be what was wrong
         return Reply(TAKEN_BACK, ANYTHING_ELSE)

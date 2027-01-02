@@ -99,16 +99,16 @@ def recent_points(client: TestClient) -> dict[str, float]:
 
 
 def test_a_shared_chore_records_how_many_girls_shared_it(say, llm: FakeLLM, db_path: Path):
-    llm.reply(chore(["Girl B", "Girl C"], "hand_wash", level=1))
+    llm.reply(chore(["Girl B", "Girl C"], "shopping_unpack", level=1))
     llm.reply(chore(["Girl A"], "table_set"))
     llm.reply(chore([], "table_set"))
-    llm.reply(chore(["Girl C"], "hand_wash", speaker=True))
-    say("Ania and Kasia washed up a few items")
+    llm.reply(chore(["Girl C"], "shopping_unpack", speaker=True))
+    say("Ania and Kasia unpacked the shopping")
     say("Zosia set the table")
     say("I set the table")
     say(kid="Zosia")
 
-    say("I and Kasia washed up")
+    say("I and Kasia unpacked the shopping")
 
     assert [(e["kid"], e["shared_by"]) for e in stored(db_path)] == [
         ("Ania", 2),
@@ -123,23 +123,23 @@ def test_a_shared_chore_records_how_many_girls_shared_it(say, llm: FakeLLM, db_p
 def test_a_new_level_scores_from_the_catalogue_now_split_as_recorded(
     say, llm: FakeLLM, client: TestClient, tracker, db_path: Path
 ):
-    llm.reply(chore(["Girl B", "Girl C"], "hand_wash", level=1))
-    say("Ania and Kasia washed up a few items")
-    tracker.catalogue.find("hand_wash").levels[0].points = 2  # small, the level it was recorded at, retuned
+    llm.reply(chore(["Girl B", "Girl C"], "shopping_unpack", level=1))
+    say("Ania and Kasia unpacked the shopping")
+    tracker.catalogue.find("shopping_unpack").levels[0].points = 4  # normal, the level it was recorded at, retuned
 
     assert adjust(client, 1, {"level": "big"}) == 204
 
-    assert recent_points(client) == {"Ania": 1.5, "Kasia": 0.5}  # big 3 / 2; scaling 0.5 by 3/2 would give 0.8
+    assert recent_points(client) == {"Ania": 2.5, "Kasia": 1}  # big 5 / 2; scaling 1 by 5/4 would give 1.2
     ania, kasia = stored(db_path)
     assert (ania["level"], ania["adjusted_at"] is not None) == ("big", True)
     assert kasia["adjusted_at"] is None
 
 
 def test_a_null_points_key_is_a_level_change(client: TestClient, tracker):
-    add_entry(tracker.store, "Kasia", "hand_wash", 1)
+    add_entry(tracker.store, "Kasia", "shopping_unpack", 1)
 
     assert adjust(client, 1, {"level": "big", "points": None}) == 204
-    assert recent_points(client) == {"Kasia": 3}
+    assert recent_points(client) == {"Kasia": 5}
 
 
 def test_points_set_by_a_parent_are_rounded_and_clear_the_level(
@@ -152,13 +152,13 @@ def test_points_set_by_a_parent_are_rounded_and_clear_the_level(
 
     [entry] = stored(db_path)
     assert (entry["points"], entry["level"], entry["status"]) == (2.6, None, "ok")
-    assert "Entry 1 adjusted from medium 4.0 to None 2.6" in caplog.text
+    assert "Entry 1 adjusted from medium 3.0 to None 2.6" in caplog.text
 
 
 def test_an_adjustment_that_cannot_apply_gets_422_and_changes_nothing(client: TestClient, tracker, db_path: Path):
     add_entry(tracker.store, "Kasia", "table_set", 1)  # no levels
-    add_entry(tracker.store, "Kasia", "hand_wash", 1)
-    add_entry(tracker.store, "Kasia", "hand_wash", 1)  # recorded before Story 4c, below
+    add_entry(tracker.store, "Kasia", "shopping_unpack", 1)
+    add_entry(tracker.store, "Kasia", "shopping_unpack", 1)  # recorded before Story 4c, below
     add_entry(tracker.store, "Kasia", "gone_from_the_catalogue", 1)
     with closing(sqlite3.connect(db_path)) as conn, conn:
         conn.execute("UPDATE entries SET shared_by = NULL WHERE id = 3")

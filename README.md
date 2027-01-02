@@ -97,6 +97,6 @@ The CronJob is in the `k3s-manifests` app (`apps/chore-tracker`, branch `chore-t
 uv run pytest
 uv run ruff check
 uv run mypy
-GROQ_API_KEY=... uv run pytest -m eval   # 45 reports against real Groq; costs API calls
+GROQ_API_KEY=... uv run pytest -m eval   # 44 reports against real Groq; costs API calls
 ./build_image.sh
 ```
