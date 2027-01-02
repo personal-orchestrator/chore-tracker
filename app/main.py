@@ -122,7 +122,7 @@ class Adjustment(BaseModel):
 
 @app.post("/entries/{entry_id}/adjust", dependencies=[Depends(bearer_token)], status_code=status.HTTP_204_NO_CONTENT)
 def adjust(entry_id: int, adjustment: Adjustment, tracker: Annotated[ChoreTracker, Depends(get_tracker)]) -> None:
-    entry = tracker.store.adjustable(entry_id)
+    entry = tracker.store.counted_entry(entry_id)
     if entry is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No entry that counts has this id")
     if adjustment.points is not None:
