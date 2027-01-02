@@ -96,11 +96,11 @@ async def run_cases(tracker: ChoreTracker, kids: Kids) -> tuple[list[str], list[
 
 @pytest.mark.eval
 def test_extraction_is_at_least_90_percent_exact_on_chore_and_level(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    assert len(CASES) == 45
+    assert len(CASES) == 44
     catalogue = load_catalogue(Path("config/catalogue.yaml"))
     kids = Kids(KIDS)
     monkeypatch.setattr(extraction, "TIMEOUT_SECONDS", 120)  # room for the retries below; this measures quality
-    # Unlike production (no retries: Alexa waits 8 seconds), the eval retries, as 45 calls in a row hit Groq's
+    # Unlike production (no retries: Alexa waits 8 seconds), the eval retries, as 44 calls in a row hit Groq's
     # per-minute token limit on the free tier; the Groq client waits as its 429 response asks
     llm = ChatGroq(
         api_key=settings.groq_api_key,
