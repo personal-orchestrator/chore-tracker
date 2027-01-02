@@ -2,7 +2,7 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass, fields
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 
@@ -19,7 +19,9 @@ class Entry:
     status: str  # ok | rejected | undone | self
     flagged: bool  # unusual, for the parent to look at: chore "other", or more than 5 points
     alexa_session_id: str
+    shared_by: int | None  # girls who did the chore together; None for entries recorded before Story 4c
     id: int | None = None  # assigned by SQLite when stored
+    adjusted_at: str | None = None  # ISO 8601, UTC: when a parent last adjusted it (Story 4c)
 
 
 @dataclass
@@ -49,6 +51,8 @@ MIGRATIONS = [
         "CREATE TABLE turns (id INTEGER PRIMARY KEY, created_at TEXT NOT NULL, alexa_session_id TEXT, "
         "request_type TEXT NOT NULL, intent TEXT, heard TEXT NOT NULL, ended_because TEXT, reply TEXT NOT NULL)"
     ),
+    "ALTER TABLE entries ADD COLUMN shared_by INTEGER",  # NULL for the entries before it: their share is unknown
+    "ALTER TABLE entries ADD COLUMN adjusted_at TEXT",
 ]
 COLUMNS = [field.name for field in fields(Entry)]
 
@@ -105,6 +109,21 @@ class EntryStore:
         """A parent's Reject: only an entry that counts can be rejected."""
         with self.connection() as conn:
             cursor = conn.execute("UPDATE entries SET status = 'rejected' WHERE id = ? AND status = 'ok'", (entry_id,))
+            return cursor.rowcount == 1
+
+    def counted_entry(self, entry_id: int) -> Entry | None:
+        """Only an entry that counts can be adjusted, as only one can be rejected."""
+        with self.connection() as conn:
+            row = conn.execute("SELECT * FROM entries WHERE id = ? AND status = 'ok'", (entry_id,)).fetchone()
+        return from_row(row) if row else None
+
+    def adjust(self, entry_id: int, level: str | None, points: float) -> bool:
+        """False when the entry stopped counting since it was read (an undo or a Reject in between)."""
+        with self.connection() as conn:
+            cursor = conn.execute(
+                "UPDATE entries SET level = ?, points = ?, adjusted_at = ? WHERE id = ? AND status = 'ok'",
+                (level, points, datetime.now(UTC).isoformat(), entry_id),
+            )
             return cursor.rowcount == 1
 
     def mark_undone(self, ids: list[int]) -> None:

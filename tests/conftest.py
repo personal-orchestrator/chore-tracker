@@ -248,6 +248,7 @@ def add_entry(
         status=status,
         flagged=False,
         alexa_session_id="s",
+        shared_by=1,
     )
     store.add([entry])
 

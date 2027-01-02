@@ -37,6 +37,9 @@ class Catalogue(BaseModel):
             raise ValueError(f"the catalogue needs the '{OTHER}' chore: reports that match nothing are stored as it")
         return self
 
+    def find(self, chore_id: str) -> Chore | None:
+        return next((chore for chore in self.chores if chore.id == chore_id), None)
+
     def chore_or_other(self, chore_id: str) -> Chore:
         by_id = {chore.id: chore for chore in self.chores}
         return by_id.get(chore_id) or by_id[OTHER]
